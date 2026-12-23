@@ -120,13 +120,21 @@ ${wide.matches ? `<section class="panel"><table class="grid emis"><thead><tr><th
 : all.map(({ l, s }) => `<article class="item loan"><div class="row">${plate(l.vehicleId)}<b>${rs(n(l.emi))} a month</b></div>${l.number || l.lender !== LENDER ? `<div class="mute">${esc([l.lender !== LENDER && l.lender, l.number && 'Loan ' + l.number].filter(Boolean).join(', '))}</div>` : ''}<div class="nums"><div><span>Next EMI</span>${next(s)}</div>${num('EMIs paid', s.count + ' of ' + s.months)}${num('Left to pay', rs(s.toPay))}</div><div class="bar"><i style="width:${s.count / s.months * 100}%"></i></div><div class="mute">Last EMI ${dmy(s.end)}</div><div class="row acts">${acts(l, s)}</div>${history(l, s)}</article>`).join('')}<p class="mute note">An EMI is taken out of your profit when you mark it as paid. From 10 days before the date, one button here marks all the lorries together.</p>`}`;
   },
   lorries() {
-    return `<div class="top"><h2>Lorries</h2><button class="main" data-do="vehicle">Add lorry</button></div><div class="cols side"><div>${wide.matches ? `<section class="panel"><table class="grid"><thead><tr><th>Lorry number</th><th>Driver</th><th>Driver phone</th><th>Tyres</th><th></th></tr></thead><tbody>${lorries().map(v => `<tr><td>${plate(v.id)}</td><td>${esc(v.driver) || '<span class="mute">Not entered</span>'}</td><td>${phone(v.driverPhone) || '<span class="mute">Not entered</span>'}</td><td>${esc(v.tyres)}</td><td><div class="row end"><button data-do="vehicle" data-id="${esc(v.id)}">Edit</button></div></td></tr>`).join('')}</tbody></table></section>` : lorries().map(v => `<article class="item"><div class="row">${plate(v.id)}<button data-do="vehicle" data-id="${esc(v.id)}">Edit</button></div><div>${esc(v.tyres)} tyres. Driver: ${esc(v.driver) || '<span class="mute">not entered</span>'} ${phone(v.driverPhone)}</div></article>`).join('')}</div>
+    return `<div class="top"><h2>Lorries</h2><button class="main" data-do="vehicle">Add lorry</button></div><div class="cols side"><div>${wide.matches ? `<section class="panel"><table class="grid"><thead><tr><th>Lorry number</th><th>Photos</th><th>Driver</th><th>Driver phone</th><th>Tyres</th><th></th></tr></thead><tbody>${lorries().map(v => `<tr><td>${plate(v.id)}</td><td>${lorryPhotos(v)}</td><td>${esc(v.driver) || '<span class="mute">Not entered</span>'}</td><td>${phone(v.driverPhone) || '<span class="mute">Not entered</span>'}</td><td>${esc(v.tyres)}</td><td><div class="row end"><button data-do="vehicle" data-id="${esc(v.id)}">Edit</button></div></td></tr>`).join('')}</tbody></table></section>` : lorries().map(v => `<article class="item"><div class="row">${plate(v.id)}<button data-do="vehicle" data-id="${esc(v.id)}">Edit</button></div><div>${esc(v.tyres)} tyres. Driver: ${esc(v.driver) || '<span class="mute">not entered</span>'} ${phone(v.driverPhone)}</div>${lorryPhotos(v)}</article>`).join('')}</div>
 ${wide.matches ? '' : papersPart()}<section class="panel"><h3>Toll rates</h3><form id="tollform" style="padding:0"><label>Estimated toll per plaza (₹)<input id="deftoll" type="number" inputmode="numeric" min="0" required value="${defaultToll()}"></label><button style="margin-top:10px">Save rate</button></form>${db.plazas.length ? `<table>${db.plazas.map(p => `<tr><td>${esc(p.name)}<small>${rs(n(p.rate))}</small></td><td class="r"><button class="del" data-do="delplaza" data-id="${esc(p.id)}">Remove</button></td></tr>`).join('')}</table>` : ''}</section></div>${wide.matches ? papersPart() : ''}`;
   },
 };
 wide.addEventListener('change', () => render());
 const view = () => location.hash === '#papers' ? 'lorries' :  views[location.hash.slice(1)] ? location.hash.slice(1) : 'trips';
-function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); if (view() === 'transports') findNow(); else tQuery = ''; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + view())); }
+// Small lorry pictures: the first three, then the rest inside the lorry's form.
+function lorryPhotos(v) {
+  const all = v.files || [], id = esc(v.id); if (!all.length) return `<button class="addpic" data-do="vehicle" data-id="${id}|photo">Add photo</button>`;
+  return `<div class="pics">${all.slice(0, 3).map((x, i) => `<button class="pic" data-do="look" data-id="vehicles/${id}/${i}" aria-label="View photo ${i + 1} of ${esc(vname(v.id))}"><img data-pic="${esc(x.id)}" alt=""></button>`).join('')}${all.length > 3 ? `<button class="addpic" data-do="vehicle" data-id="${id}|photo">+${all.length - 3} more</button>` : ''}</div>`;
+}
+function showPics() {
+  document.querySelectorAll('#main img[data-pic]').forEach(async im => { try { im.src = window.fileUrl ? await window.fileUrl(im.dataset.pic) : '/_blob/' + encodeURIComponent(im.dataset.pic); } catch { im.parentElement.textContent = 'View'; } });
+}
+function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); showPics(); if (view() === 'transports') findNow(); else tQuery = ''; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + view())); }
 
 const inp = (o, name, label, type = 'text', extra = '') => `<label>${label}<input id="f-${name}" name="${name}" type="${type}" ${type === 'number' ? 'min="0" step="any" inputmode="decimal"' : ''} value="${esc(o[name])}" ${extra}></label>`;
 const lorrySel = (id, all) => `<label>Lorry<select id="f-vehicleId" name="vehicleId" ${all ? '' : 'required'}>${all ? opt('', 'All lorries', id || '') : ''}${lorries().map(v => opt(v.id, v.number || v.name, id)).join('')}</select></label>`;
@@ -191,7 +199,7 @@ const tripFiles = () => `<div class="wide docs3">${TRIPDOCS.map(([k, name]) => f
 // A clear name for a downloaded file, like "GST certificate.pdf" or "Insurance TS00X0000.jpg".
 function fileFor(ref) {
   const [col, id, i] = ref.split('/'), o = db[col].find(x => x.id === id), x = o.files[i], lorry = o.vehicleId ? vname(o.vehicleId) : '';
-  const base = { company: [o.kind], papers: [o.kind, lorry], drivers: [o.name, 'papers'], trips: [TRIPDOCS.find(d => d[0] === docOf(x))[1], lorry, o.date, short(o.from) + ' to ' + short(o.to)], expenses: [o.category, lorry, o.date] }[col] || [x.name.replace(/\.\w+$/, '')];
+  const base = { vehicles: [vname(id), 'photo'], company: [o.kind], papers: [o.kind, lorry], drivers: [o.name, 'papers'], trips: [TRIPDOCS.find(d => d[0] === docOf(x))[1], lorry, o.date, short(o.from) + ' to ' + short(o.to)], expenses: [o.category, lorry, o.date] }[col] || [x.name.replace(/\.\w+$/, '')];
   const same = col === 'trips' ? tripDocs(o, docOf(x)) : o.files;
   const ext = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' }[x.type] || 'jpg';
   return { x, name: [...base, same.length > 1 ? same.indexOf(x) + 1 : ''].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-') + '.' + ext };
@@ -304,9 +312,10 @@ const actions = {
     editing.files = fileField(f, back?.files || p.files); if (old) $('#renew', f).onclick = () => { editing.files.undo(); actions.paper(p.vehicleId + '|' + p.kind); };
     return f;
   },
-  vehicle(id) {
-    const old = db.vehicles.find(v => v.id === id), v = old || { id: newId(), name: 'Lorry ' + (db.vehicles.length + 1), tyres: 14 };
-    return form('vehicle', 'vehicles', v, old, `<h2>${old ? 'Edit' : 'Add'} lorry</h2><fieldset>${inp(v, 'number', 'Lorry number', 'text', 'placeholder="AP 00 XX 0000" autocapitalize="characters"')}${inp(v, 'name', 'Short name', 'text', 'required')}${inp(v, 'driver', 'Driver name')}${inp(v, 'driverPhone', 'Driver phone', 'tel')}${inp(v, 'tyres', 'Tyres', 'number')}</fieldset>${foot(old)}`, 'lorry', o => ({ ...o, number: o.number.trim().toUpperCase() }));
+  vehicle(ref) {
+    const [id, photo] = String(ref || '').split('|'), old = db.vehicles.find(v => v.id === id), v = old || { id: newId(), name: 'Lorry ' + (db.vehicles.length + 1), tyres: 14 };
+    const f = form('vehicle', 'vehicles', v, old, `<h2>${old ? 'Edit' : 'Add'} lorry</h2><fieldset>${inp(v, 'number', 'Lorry number', 'text', 'placeholder="AP 00 XX 0000" autocapitalize="characters"')}${inp(v, 'name', 'Short name', 'text', 'required')}${inp(v, 'driver', 'Driver name')}${inp(v, 'driverPhone', 'Driver phone', 'tel')}${inp(v, 'tyres', 'Tyres', 'number')}</fieldset><fieldset><legend>Lorry photos</legend>${filesHtml('Add lorry photos').replace(',application/pdf', '')}</fieldset>${foot(old)}`, 'lorry', o => ({ ...o, number: o.number.trim().toUpperCase() }));
+    editing.files = fileField(f, v.files); if (photo) $('.files', f).scrollIntoView({ block: 'center' }); return f;
   },
   loan(id) {
     const old = db.loans.find(l => l.id === id), l = old || { id: newId(), lender: LENDER, months: 60, vehicleId: lorries().find(v => !db.loans.some(x => x.vehicleId === v.id))?.id };

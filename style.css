@@ -111,6 +111,8 @@ header nav{align-items:center}
 @media(max-width:699px){header nav{grid-template-columns:repeat(3,1fr);gap:0 4px;max-width:none}header nav a{padding:7px 2px;white-space:nowrap}}
 @media(max-width:699px){header nav{grid-template-columns:1fr 1fr auto}.htop>.main{width:100%;max-width:none;margin-inline:0;justify-self:stretch}}
 .rbtns .more{padding-inline:0}.rbtns .more:hover{background:none;text-decoration:underline}
+/* Lorry photos */
+.pics{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pic{width:84px;height:60px;min-height:0;padding:0;border:0;border-radius:10px;overflow:hidden;background:#e4eae5;font-size:15px}.pic img{width:100%;height:100%;object-fit:cover;display:block}.pic img:not([src]){visibility:hidden}.addpic{border-color:transparent;background:none;color:var(--green);font-weight:600;padding-inline:0}.addpic:hover{text-decoration:underline;background:none}.item .pics,.item .addpic{margin-top:8px}
 
 #signout{position:absolute;right:16px;top:8px;min-height:36px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80;font-size:15px}#signout:hover{background:var(--dark)}
 header:has(nav[hidden]){padding-bottom:14px}.login{max-width:420px;margin:9vh auto 0;text-align:center}.login p{margin:12px 0 22px}.login button{min-height:52px;font-size:18px;padding-inline:26px}
