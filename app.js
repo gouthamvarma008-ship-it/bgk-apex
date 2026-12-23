@@ -4,7 +4,7 @@ const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate',
 const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
 const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports'];
 const db = Object.fromEntries(COLS.map(c => [c, []]));
-let store = null, loaded = false, period = 'month', lorry = '', towns = [], router = null, roads = null, editing = null;
+let store = null, loaded = false, period = 'month', lorry = '', tripPeriod = 'all', tripLorry = '', towns = [], router = null, roads = null, editing = null;
 const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const rs = v => (v < 0 ? '-' : '') + '₹' + Math.abs(Math.round(v)).toLocaleString('en-IN');
@@ -30,17 +30,18 @@ function range(p = period) {
   return { month: [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))], last: [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))], year: [fy + '-04-01', fy + 1 + '-03-31'], all: ['0000', '9999'] }[p];
 }
 // After saving, move the filters so the saved trip or expense is always in the list.
-function reveal(o) {
-  const inside = p => { const [a, z] = range(p); return o.date >= a && o.date <= z; };
+function reveal(kind, o) {
+  const trip = kind === 'trip', inside = p => { const [a, z] = range(p); return o.date >= a && o.date <= z; };
+  if (trip) { if (!inside(tripPeriod)) tripPeriod = 'all'; if (tripLorry && o.vehicleId !== tripLorry) tripLorry = ''; return; }
   if (lorry && o.vehicleId !== lorry) lorry = '';
   if (!inside(period)) period = ['month', 'last', 'year', 'all'].find(inside) || 'all';
 }
 // The diesel price typed on the newest trip is used for the next one.
 const lastRate = () => [...db.trips].filter(t => n(t.dieselRate) > 0).sort((a, b) => b.date.localeCompare(a.date))[0]?.dieselRate || Calc.DIESEL_RATE;
-const pick = list => { const [a, b] = range(); return list.filter(x => x.date >= a && x.date <= b && (!lorry || x.vehicleId === lorry)).sort((p, q) => q.date.localeCompare(p.date)); };
+const pick = (list, p = period, l = lorry) => { const [a, b] = range(p); return list.filter(x => x.date >= a && x.date <= b && (!l || x.vehicleId === l)).sort((p, q) => q.date.localeCompare(p.date)); };
 const opt = (v, l, on) => `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`;
 const lorries = () => [...db.vehicles].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-const filters = () => `<div class="filters"><select id="period" aria-label="Period">${[['month', 'This month'], ['last', 'Last month'], ['year', 'This financial year'], ['all', 'All time']].map(([k, l]) => opt(k, l, period)).join('')}</select><select id="lorry" aria-label="Lorry">${opt('', 'All lorries', lorry)}${lorries().map(v => opt(v.id, v.number || v.name, lorry)).join('')}</select></div>`;
+const filters = (p = period, w = lorry) => `<div class="filters"><select id="period" aria-label="Period">${[['month', 'This month'], ['last', 'Last month'], ['year', 'This financial year'], ['all', 'All time']].map(([k, l]) => opt(k, l, p)).join('')}</select><select id="lorry" aria-label="Lorry">${opt('', 'All lorries', w)}${lorries().map(v => opt(v.id, v.number || v.name, w)).join('')}</select></div>`;
 // Papers of one kind for a lorry, newest first. A date typed with a Maintenance payment also counts.
 const papersOf = (vid, kind) => db.papers.filter(p => p.vehicleId === vid && p.kind === kind).sort((a, b) => (b.to || b.from || '').localeCompare(a.to || a.from || ''));
 const expiry = (vid, cat) => [...db.expenses.filter(e => e.vehicleId === vid && e.category === cat).map(e => e.validUntil), ...papersOf(vid, cat).map(p => p.to)].filter(Boolean).sort().at(-1);
@@ -69,8 +70,8 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
 <section><h3>Fuel slips</h3>${slips.map(t => `<div class="paper"><div>${esc(short(t.from))} to ${esc(short(t.to))}<small>${dmy(t.date)}, ${esc(vname(t.vehicleId))}, fuel ${rs(n(t.diesel))}</small></div><div class="row">${fileButtons('trips', t)}<button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add slip'}</button></div></div>`).join('') || '<p class="mute">Add a trip first, then add its fuel slip here.</p>'}</section>`;
   },
   trips() {
-    const list = pick(db.trips), more = db.trips.length - list.length;
-    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters()}${more ? `<p class="hid"><span>${more} ${more === 1 ? 'trip is' : 'trips are'} hidden because of the filter above.</span><button data-do="alltrips">Show all trips</button></p>` : ''}<div class="trips">${list.map(t => { const p = Calc.pending(t); return `<article class="item trip"><div class="info"><div class="row">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></div><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><div class="mute">${[t.km && t.km + ' km', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres diesel', t.tollCount !== '' && t.tollCount != null && t.tollCount + (n(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)), n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), t.driver && esc(t.driver)].filter(Boolean).join(' · ')}</div></div>
+    const list = pick(db.trips, tripPeriod, tripLorry);
+    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters(tripPeriod, tripLorry)}<div class="trips">${list.map(t => { const p = Calc.pending(t); return `<article class="item trip"><div class="info"><div class="row">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></div><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><div class="mute">${[t.km && t.km + ' km', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres diesel', t.tollCount !== '' && t.tollCount != null && t.tollCount + (n(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)), n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), t.driver && esc(t.driver)].filter(Boolean).join(' · ')}</div></div>
 <div class="nums">${num('Load price', rs(n(t.freight)))}${num('Balance', rs(p))}${num('Profit', money(Calc.tripProfit(t)))}</div><div class="ppl">${[['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]).map(x => `<div>${x[0]}: ${esc(x[1])} ${phone(x[2])}</div>`).join('')}</div>
 <div class="row acts"><button data-do="trip" data-id="${esc(t.id)}">Open</button><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button>${p > 0 ? `<button data-do="paid" data-id="${esc(t.id)}">Balance received</button>` : ''}</div></article>`; }).join('') || '<p class="empty">No trips in this period. Tap Add trip to enter one.</p>'}</div>`;
   },
@@ -82,7 +83,7 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
     const emis = loans().filter(({ l, s }) => (!lorry || l.vehicleId === lorry) && s.due && daysTo(s.due) <= 10);
     const rows = [...lorries().filter(v => !lorry || v.id === lorry).map(v => v.id), ...(exp.some(e => !e.vehicleId) ? [''] : [])].map(id => ({ id, s: Calc.summary(trips.filter(t => t.vehicleId === id), exp.filter(e => (e.vehicleId || '') === id)) }));
     return `<div class="top only"><h2>Profit</h2><button data-do="csv">Save for Excel</button></div>${filters()}<section class="big"><div><span>${s.profit < 0 ? 'Net loss' : 'Net profit'}</span><b>${money(s.profit)}</b></div><div class="nums">${num('Load income', rs(s.income))}${num('Trip costs', rs(s.tripCost))}${num('Maintenance', rs(s.maintenance))}${num('Loan EMI', rs(s.emi))}${num('Driver salary', rs(s.salary))}</div></section>
-<div class="cols"><div>${emis.length ? `<section class="panel"><h3>EMI to pay</h3><table>${emis.map(({ l, s }) => `<tr><td>${plate(l.vehicleId)}<small>${esc(l.lender)}, ${rs(n(l.emi))}</small></td><td class="r">${emiWhen(s.due)}</td></tr>`).join('')}</table></section>` : ''}${renew.length ? `<section class="panel"><h3>Renew soon</h3><table>${renew.map(x => `<tr><td>${plate(x.v.id)}<small>${x.c}</small></td><td class="r">${dueText(x.d)}</td></tr>`).join('')}</table></section>` : ''}
+<div class="cols"><div>${emis.length ? `<section class="panel"><h3>EMI to pay</h3><table>${emis.map(({ l, s }) => `<tr><td>${plate(l.vehicleId)}<small>${esc(l.lender)}, ${rs(n(l.emi))}</small></td><td class="r">${emiWhen(s.due)}</td></tr>`).join('')}</table></section>` : ''}${renew.length ? `<section class="panel"><h3>Renew soon</h3><table>${renew.map(x => `<tr><td>${plate(x.v.id)}<small>${x.c}</small></td><td class="r">${dueText(x.d)}</td></tr>`).join('')}</table></section>` : ''}${licencePanel()}
 <section class="panel"><h3>Balance to collect: ${rs(due.reduce((a, t) => a + Calc.pending(t), 0))}</h3>${due.length ? `<table>${due.map(t => `<tr><td>${esc(t.partyName || t.transportName || short(t.from) + ' to ' + short(t.to))} ${phone(t.partyPhone || t.transportPhone)}<small>${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</small></td><td class="r">${rs(Calc.pending(t))}</td></tr>`).join('')}</table>` : '<p class="mute">Nothing pending.</p>'}</section></div>
 <section class="panel first"><h3>Lorry by lorry</h3><table><tr><th>Lorry</th><th class="r">Income</th><th class="r">Expenses</th><th class="r">Profit</th></tr>${rows.map(({ id, s }) => `<tr><td>${id ? plate(id) : 'Shared by all'}<small>${id ? s.trips + (s.trips === 1 ? ' trip, ' : ' trips, ') + s.km.toLocaleString('en-IN') + ' km' : ''}</small></td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr>`).join('')}<tfoot><tr><td>Total</td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr></tfoot></table></section>
 <section class="panel"><h3>Where the money went</h3>${parts.map(([k, v]) => `<div class="hb"><div><span>${esc(k)}</span><span class="r">${rs(v)}</span></div><i style="width:${v / max * 100}%"></i></div>`).join('') || '<p class="mute">No expenses in this period.</p>'}</section></div><button class="phone" data-do="csv">Save for Excel</button>`;
@@ -123,7 +124,7 @@ function form(kind, col, item, old, html, what, before = o => o) {
     f.querySelectorAll('input[type=number]').forEach(i => { if (i.name) o[i.name] = i.value === '' ? '' : Number(i.value); });
     const b = $('button.main', f); b.disabled = true; b.textContent = 'Saving';
     try { await put(col, await before(o)); } finally { b.disabled = false; b.textContent = 'Save'; }
-    fc?.done(); if (kind === 'trip' || kind === 'expense') reveal(o); shut(true); toast('Saved');
+    fc?.done(); if (kind === 'trip' || kind === 'expense') reveal(kind, o); shut(true); toast('Saved');
   });
   const leave = guard(async () => { if (!editing?.files?.unsaved?.() || await ask('Your new photo or PDF is not saved. Close without saving it?', 'Close without saving')) shut(); });
   $('[data-act=cancel]', f).onclick = leave; dlg.oncancel = e => { e.preventDefault(); leave(); };
@@ -280,7 +281,7 @@ const actions = {
     editing.files = fileField(f, e.files); const t = () => $('#vu', f).hidden = !DOCS.includes(f.category.value); f.category.onchange = t; t(); return f;
   },
   trip(id, back) {
-    const old = db.trips.find(t => t.id === id), t = structuredClone(old || { id: newId(), date: today(), vehicleId: lorry || lorries()[0]?.id, plazas: null });
+    const old = db.trips.find(t => t.id === id), t = structuredClone(old || { id: newId(), date: today(), vehicleId: tripLorry || lorries()[0]?.id, plazas: null });
     const f = form('trip', 'trips', t, old, `<h2>${old ? 'Edit' : 'Add'} trip</h2>
 <fieldset><div class="wide spots">${['from', 'to'].map(k => `<div class="pick">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type village, mandal or town"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}${inp(t, 'material', 'Load material')}</div>
 <div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}</fieldset>
@@ -368,7 +369,6 @@ const actions = {
     f.vehicleId.addEventListener('change', () => { const next = usualOf(); if (!f.driver.value || f.driver.value === usual) f.driver.value = next; usual = next; });
     transportPicker(f); show(); totals(); return f;
   },
-  alltrips() { period = 'all'; lorry = ''; render(); },
   async paid(id) { const t = db.trips.find(x => x.id === id), p = Calc.pending(t); if (await ask(`Mark ${rs(p)} as received for ${short(t.from)} to ${short(t.to)}?`, 'Received')) { await put('trips', { ...t, received: n(t.received) + p }); render(); toast('Balance marked as received'); } },
   async delplaza(id) { if (await ask('Remove this saved toll rate?', 'Remove')) { await drop('plazas', id); render(); } },
   async csv() {
@@ -379,7 +379,7 @@ const actions = {
   },
 };
 $('#main').addEventListener('click', guard(async e => { const b = e.target.closest('[data-do]'); if (b) await actions[b.dataset.do](b.dataset.id); }));
-$('#main').addEventListener('change', e => { if (e.target.id === 'period') { period = e.target.value; render(); } if (e.target.id === 'lorry') { lorry = e.target.value; render(); } });
+$('#main').addEventListener('change', e => { const v = e.target.value, trips = view() === 'trips'; if (e.target.id === 'period') { if (trips) tripPeriod = v; else period = v; render(); } if (e.target.id === 'lorry') { if (trips) tripLorry = v; else lorry = v; render(); } });
 $('#main').addEventListener('submit', guard(async e => { e.preventDefault(); await put('settings', { id: 'main', defaultToll: Number($('#deftoll').value) }); toast('Saved'); }));
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 

@@ -12,6 +12,32 @@ const MARK = { P: 'Present', A: 'Absent', H: 'Half day' };
 const sheetDrivers = () => db.drivers.filter(d => d.start.slice(0, 7) <= sheetMonth && (!d.end || d.end.slice(0, 7) >= sheetMonth || Math.round(account(d, sheetMonth).due) !== 0)).sort((a, b) => a.name.localeCompare(b.name));
 const dueText2 = v => v < 0 ? `<span class="neg">${rs(-v)} extra taken</span>` : rs(v);
 
+// Driver documents. Numbers stay partly hidden on the page until "Show full numbers" is tapped.
+let fullNumbers = false;
+const squash = v => String(v || '').replace(/[\s-]/g, '').toUpperCase(), DOCF = ['licence', 'aadhaar', 'pan', 'bankName', 'bankHolder', 'bankAccount', 'ifsc'];
+const secret = (v, group) => !v ? '<span class="mute">Not entered</span>' : esc(fullNumbers ? (group ? v.replace(/(\d{4})(?=\d)/g, '$1 ') : v) : '•••• ' + v.slice(-4));
+function checkDocs(o) {
+  for (const k of ['licence', 'aadhaar', 'pan', 'bankAccount', 'ifsc']) o[k] = squash(o[k]);
+  for (const k of ['bankName', 'bankHolder']) o[k] = String(o[k] || '').trim();
+  if (o.aadhaar && !/^\d{12}$/.test(o.aadhaar)) throw new Error('The Aadhaar number must have 12 digits. You typed ' + o.aadhaar.length + '.');
+  if (o.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(o.pan)) throw new Error('Check the PAN number. It has 5 letters, 4 digits and 1 letter, like ABCDE1234F.');
+  if (o.bankAccount && !/^\d{9,18}$/.test(o.bankAccount)) throw new Error('Check the bank account number. It has 9 to 18 digits.');
+  if (o.ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(o.ifsc)) throw new Error('Check the IFSC code. It has 11 characters and the fifth is a zero, like ABCD0123456.');
+}
+function licencePanel() { // for the Profit page: licences that end within 30 days
+  const list = db.drivers.filter(d => d.licenceTo && daysTo(d.licenceTo) <= 30 && !(d.end && d.end < today()) && (!lorry || d.vehicleId === lorry)).sort((a, b) => a.licenceTo.localeCompare(b.licenceTo));
+  return list.length ? `<section class="panel"><h3>Driving licence to renew</h3><table>${list.map(d => `<tr><td>${esc(d.name)}<small>${d.vehicleId ? plate(d.vehicleId) : ''}</small></td><td class="r">${dueText(d.licenceTo)}</td></tr>`).join('')}</table></section>` : '';
+}
+function docsPanel() {
+  const list = [...db.drivers].sort((a, b) => a.name.localeCompare(b.name));
+  const lic = d => `${secret(d.licence)}${d.licence || d.licenceTo ? `<small>${d.licenceTo ? 'Until ' + dmy(d.licenceTo) + ' ' : ''}${status(d.licenceTo)}</small>` : ''}`;
+  const bank = d => `${secret(d.bankAccount)}${d.bankAccount ? `<small>${[d.bankName, d.ifsc && 'IFSC ' + d.ifsc, d.bankHolder].filter(Boolean).map(esc).join('<br>')}</small>` : ''}`;
+  const btn = d => `${fileButtons('drivers', d)}<button data-do="driver" data-id="${esc(d.id)}|docs">${DOCF.some(k => d[k]) || d.files?.length ? 'Edit' : 'Add details'}</button>`;
+  return `<section class="panel docs"><div class="top"><h3>Driver documents and bank details</h3><button data-do="fullnumbers">${fullNumbers ? 'Hide numbers' : 'Show full numbers'}</button></div>
+${wide.matches ? `<table class="grid"><thead><tr><th>Driver</th><th>Driving licence</th><th>Aadhaar</th><th>PAN</th><th>Bank account</th><th></th></tr></thead><tbody>${list.map(d => `<tr><td><b>${esc(d.name)}</b></td><td>${lic(d)}</td><td>${secret(d.aadhaar, true)}</td><td>${secret(d.pan)}</td><td>${bank(d)}</td><td><div class="row end">${btn(d)}</div></td></tr>`).join('')}</tbody></table>`
+    : list.map(d => `<article class="item"><b>${esc(d.name)}</b><dl><dt>Driving licence</dt><dd>${lic(d)}</dd><dt>Aadhaar</dt><dd>${secret(d.aadhaar, true)}</dd><dt>PAN</dt><dd>${secret(d.pan)}</dd><dt>Bank account</dt><dd>${bank(d)}</dd></dl><div class="row acts">${btn(d)}</div></article>`).join('')}</section>`;
+}
+
 function driversView() {
   const m = sheetMonth, list = sheetDrivers().map(d => ({ d, a: account(d, m) })), sum = f => list.reduce((t, x) => t + f(x), 0), size = Calc.monthDays(m), now = today();
   const paid = db.expenses.filter(e => e.driverId && e.forMonth === m).sort((a, b) => b.date.localeCompare(a.date));
@@ -33,6 +59,7 @@ ${!list.length ? '<p class="mute">No drivers were working in this month.</p>' : 
     : list.map(({ d, a }) => `<div class="who">${who(d)}<div class="mute">${count(a)}</div><div class="cal">${days.map(k => cell(d, k)).join('')}</div></div>`).join('')}</section>
 <section class="panel"><h3>Salary</h3>${wide.matches ? `<table class="grid sal"><thead><tr><th>Driver</th><th>Salary</th><th>Days</th><th class="r">Earned</th><th class="r">From earlier months</th><th class="r">Advances</th><th class="r">Salary paid</th><th class="r">Left to pay</th><th></th></tr></thead><tbody>${list.map(({ d, a }) => `<tr><td>${who(d)}<small>${phone(d.phone)}</small></td><td>${rate(a)}</td><td>${count(a)}</td><td class="r">${earned(a)}</td><td class="r">${a.before < 0 ? dueText2(a.before) : rs(a.before)}</td><td class="r">${rs(a.advance)}</td><td class="r">${rs(a.salary)}</td><td class="r"><b>${dueText2(a.due)}</b></td><td><div class="row end">${acts(d)}</div></td></tr>`).join('')}</tbody></table>`
     : list.map(({ d, a }) => `<article class="item"><div class="row">${who(d)}</div><div class="mute">${rate(a)} ${phone(d.phone)}</div><div class="nums">${num('Earned', earned(a))}${num('Advances', rs(a.advance))}${num('Salary paid', rs(a.salary))}${a.before ? num('From earlier', dueText2(a.before)) : ''}${num('Left to pay', dueText2(a.due))}</div><div class="row acts">${acts(d)}</div></article>`).join('')}</section>
+${docsPanel()}
 <section class="panel"><h3>Advances and salary paid for ${monthName(m)}</h3>${!paid.length ? '<p class="mute">Nothing paid for this month yet.</p>' : wide.matches ? `<table class="grid"><thead><tr><th>Date</th><th>Driver</th><th>Type</th><th>Details</th><th class="r">Amount</th><th></th></tr></thead><tbody>${money.map(({ e, name, kind }) => `<tr><td>${dmy(e.date)}</td><td>${esc(name)}</td><td>${kind}</td><td>${esc(e.note)}</td><td class="r"><b>${rs(n(e.amount))}</b></td><td><div class="row end">${fileButtons('expenses', e)}<button data-do="money" data-id="${esc(e.id)}">Open</button></div></td></tr>`).join('')}</tbody></table>`
     : `<table>${money.map(({ e, name, kind }) => `<tr><td>${esc(name)}<small>${kind}, ${dmy(e.date)}${e.note ? ', ' + esc(e.note) : ''}</small></td><td class="r"><b>${rs(n(e.amount))}</b><br>${fileButtons('expenses', e)} <button data-do="money" data-id="${esc(e.id)}">Open</button></td></tr>`).join('')}</table>`}</section>
 <p class="mute note">Salary comes from the attendance sheet: a present day is paid in full, a half day is paid half, and absent or empty days are not paid. A full month is counted as 30 days, so a month of 28 or 31 days pays the same salary. Driver commission in a trip is separate. Advances and salary come out of your profit on the date you pay them.</p><button data-do="drivercsv">Save this month for Excel</button>`;
@@ -56,16 +83,20 @@ const driverActions = {
       if (k) { rows.push({ id: d.id + '_' + m, driverId: d.id, month: m, days }); count += k; } }
     if (rows.length && await ask(`Mark ${count} empty days as present for ${rows.map(r => db.drivers.find(d => d.id === r.driverId).name).join(', ')}? Absent and half days stay as they are.`, 'Mark present')) { await saveMarks(rows); toast('Empty days are marked present'); }
   },
+  fullnumbers() { fullNumbers = !fullNumbers; render(); },
   driver(id) {
+    const docs = String(id || '').endsWith('|docs'); if (docs) id = id.slice(0, -5);
     const old = db.drivers.find(d => d.id === id), now = today(), last = old?.rates.at(-1), d = old || { id: newId(), start: now.slice(0, 8) + '01', vehicleId: '' };
     const f = form('driver', 'drivers', d, old, `<h2>${old ? 'Edit' : 'Add'} driver</h2><fieldset>${inp(d, 'name', 'Driver name', 'text', 'required')}${inp(d, 'phone', 'Phone', 'tel')}<label>Lorry<select id="f-vehicleId" name="vehicleId">${opt('', 'No fixed lorry', d.vehicleId)}${lorries().map(v => opt(v.id, v.number || v.name, d.vehicleId)).join('')}</select></label>
-<label>Salary is paid<select id="f-type" name="type">${opt('month', 'Every month', last?.type)}${opt('day', 'For each day worked', last?.type)}</select></label>${inp({ pay: last?.pay ?? 18000 }, 'pay', 'Salary (₹)', 'number', 'required')}${inp(d, 'start', 'Count salary from', 'date', 'required')}${inp(d, 'end', 'Last working day (if left)', 'date')}</fieldset>${old ? '<p class="mute">A changed salary counts from this month. Earlier months stay the same.</p>' : '<p class="mute">₹18,000 every month is ₹600 for each day.</p>'}${foot(old)}`, 'driver', async o => {
-      const { type, pay, ...rest } = o; if (!(pay > 0)) throw new Error('Enter the salary.'); if (rest.end && rest.end < rest.start) throw new Error('The last working day cannot be before the first day.');
+<label>Salary is paid<select id="f-type" name="type">${opt('month', 'Every month', last?.type)}${opt('day', 'For each day worked', last?.type)}</select></label>${inp({ pay: last?.pay ?? 18000 }, 'pay', 'Salary (₹)', 'number', 'required')}${inp(d, 'start', 'Count salary from', 'date', 'required')}${inp(d, 'end', 'Last working day (if left)', 'date')}</fieldset>${old ? '<p class="mute">A changed salary counts from this month. Earlier months stay the same.</p>' : '<p class="mute">₹18,000 every month is ₹600 for each day.</p>'}
+<fieldset id="docs"><legend>Documents</legend>${inp(d, 'licence', 'Driving licence number', 'text', 'autocomplete="off" autocapitalize="characters"')}${inp(d, 'licenceTo', 'Licence valid until', 'date')}${inp(d, 'aadhaar', 'Aadhaar number', 'text', 'inputmode="numeric" autocomplete="off"')}${inp(d, 'pan', 'PAN number', 'text', 'autocomplete="off" autocapitalize="characters"')}</fieldset>
+<fieldset><legend>Bank account</legend>${inp(d, 'bankHolder', 'Name on the account', 'text', 'autocomplete="off"')}${inp(d, 'bankName', 'Bank and branch', 'text', 'autocomplete="off"')}${inp(d, 'bankAccount', 'Account number', 'text', 'inputmode="numeric" autocomplete="off"')}${inp(d, 'ifsc', 'IFSC code', 'text', 'autocomplete="off" autocapitalize="characters"')}${filesHtml('Add licence, Aadhaar, PAN or passbook photo')}</fieldset>${foot(old)}`, 'driver', async o => {
+      const { type, pay, ...rest } = o; if (!(pay > 0)) throw new Error('Enter the salary.'); if (rest.end && rest.end < rest.start) throw new Error('The last working day cannot be before the first day.'); checkDocs(rest);
       rest.name = rest.name.trim(); rest.rates = Calc.newRates(old?.rates || [], { type, pay }, rest.start.slice(0, 7), today().slice(0, 7));
       const v = db.vehicles.find(x => x.id === rest.vehicleId); if (v && !rest.end && (v.driver !== rest.name || v.driverPhone !== rest.phone)) await put('vehicles', { ...v, driver: rest.name, driverPhone: rest.phone });
       return rest;
     });
-    return f;
+    editing.files = fileField(f, d.files); if (docs) { $('#docs', f).scrollIntoView(); f.licence.focus({ preventScroll: true }); } return f;
   },
   money(id) {
     const old = db.expenses.find(e => e.id === id), [did, kind] = old ? [old.driverId, old.kind] : id.split('|'), d = db.drivers.find(x => x.id === did); if (!d) return;
