@@ -47,7 +47,8 @@ function driversView() {
   const days = Array.from({ length: size }, (_, i) => i + 1), count = a => `${a.P} present, ${a.A} absent${a.H ? `, ${a.H} half` : ''}${a.blank ? `<small class="neg">${a.blank} not marked, not paid</small>` : ''}`;
   const rate = a => rs(a.rate.pay) + (a.rate.type === 'day' ? ' a day' : ` a month<small>${rs(a.perDay)} a day</small>`);
   const earned = a => `${rs(a.earned)}<small>${a.paidDays} days × ${rs(a.perDay)}</small>`, blanks = sum(x => x.a.blank);
-  const acts = d => `<button data-do="money" data-id="${esc(d.id)}|advance">Give advance</button><button data-do="money" data-id="${esc(d.id)}|salary">Pay salary</button><button data-do="driver" data-id="${esc(d.id)}">Edit</button>`;
+  const acts = d => `<button data-do="money" data-id="${esc(d.id)}|advance">Give advance</button><button data-do="money" data-id="${esc(d.id)}|salary">Pay salary</button><button data-do="driver" data-id="${esc(d.id)}">Edit</button><button class="del" data-do="deldriver" data-id="${esc(d.id)}" aria-label="Delete ${esc(d.name)}">Delete</button>`;
+  const sheetActs = d => `<div class="sheetacts"><button data-do="editmarks" data-id="${esc(d.id)}" aria-label="Edit attendance of ${esc(d.name)}">Edit</button>${Object.keys(marksOf(d.id, m)).length ? `<button class="del" data-do="delmarks" data-id="${esc(d.id)}" aria-label="Delete attendance of ${esc(d.name)}">Delete</button>` : ''}</div>`;
   const who = d => `<b>${esc(d.name)}</b>${d.vehicleId ? ' ' + plate(d.vehicleId) : ''}`;
   const canToday = m === now.slice(0, 7) && list.some(({ d }) => d.start <= now && (!d.end || d.end >= now) && !marksOf(d.id, m)[Number(now.slice(8))]);
   const money = paid.map(e => ({ e, name: db.drivers.find(d => d.id === e.driverId)?.name || '', kind: e.kind === 'advance' ? 'Advance' : 'Salary' }));
@@ -55,8 +56,8 @@ function driversView() {
 <section class="big"><div><span>Left to pay drivers</span><b>${rs(sum(x => Math.max(0, x.a.due)))}</b></div><div class="nums">${num(m === now.slice(0, 7) ? 'Earned so far' : 'Salary earned', rs(sum(x => x.a.earned)))}${num('Advances given', rs(sum(x => x.a.advance)))}${num('Salary paid', rs(sum(x => x.a.salary)))}</div></section>
 <section class="panel"><div class="top"><h3>Attendance sheet</h3><div class="row">${canToday ? '<button data-do="alltoday">Mark everyone present today</button>' : ''}${blanks ? '<button data-do="fillmonth">Mark empty days present</button>' : ''}</div></div>
 <p class="mute">Tap a day to change it: <b class="key P">P</b> present, <b class="key A">A</b> absent, <b class="key H">H</b> half day.</p>
-${!list.length ? '<p class="mute">No drivers were working in this month.</p>' : wide.matches ? `<table class="att"><thead><tr><th>Driver</th>${days.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${list.map(({ d }) => `<tr><td>${esc(d.name)}</td>${days.map(k => `<td>${cell(d, k)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
-    : list.map(({ d, a }) => `<div class="who">${who(d)}<div class="mute">${count(a)}</div><div class="cal">${days.map(k => cell(d, k)).join('')}</div></div>`).join('')}</section>
+${!list.length ? '<p class="mute">No drivers were working in this month.</p>' : wide.matches ? `<table class="att"><thead><tr><th>Driver</th>${days.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${list.map(({ d }) => `<tr><td>${esc(d.name)}${sheetActs(d)}</td>${days.map(k => `<td>${cell(d, k)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : list.map(({ d, a }) => `<div class="who">${who(d)}<div class="mute">${count(a)}</div><div class="cal">${days.map(k => cell(d, k)).join('')}</div>${sheetActs(d)}</div>`).join('')}</section>
 <section class="panel"><h3>Salary</h3>${wide.matches ? `<table class="grid sal"><thead><tr><th>Driver</th><th>Salary</th><th>Days</th><th class="r">Earned</th><th class="r">From earlier months</th><th class="r">Advances</th><th class="r">Salary paid</th><th class="r">Left to pay</th><th></th></tr></thead><tbody>${list.map(({ d, a }) => `<tr><td>${who(d)}<small>${phone(d.phone)}</small></td><td>${rate(a)}</td><td>${count(a)}</td><td class="r">${earned(a)}</td><td class="r">${a.before < 0 ? dueText2(a.before) : rs(a.before)}</td><td class="r">${rs(a.advance)}</td><td class="r">${rs(a.salary)}</td><td class="r"><b>${dueText2(a.due)}</b></td><td><div class="row end">${acts(d)}</div></td></tr>`).join('')}</tbody></table>`
     : list.map(({ d, a }) => `<article class="item"><div class="row">${who(d)}</div><div class="mute">${rate(a)} ${phone(d.phone)}</div><div class="nums">${num('Earned', earned(a))}${num('Advances', rs(a.advance))}${num('Salary paid', rs(a.salary))}${a.before ? num('From earlier', dueText2(a.before)) : ''}${num('Left to pay', dueText2(a.due))}</div><div class="row acts">${acts(d)}</div></article>`).join('')}</section>
 ${docsPanel()}
@@ -71,6 +72,30 @@ const driverActions = {
     const [did, k] = id.split('|'), key = did + '_' + sheetMonth, days = { ...marksOf(did, sheetMonth) }, next = { '': 'P', P: 'A', A: 'H', H: '' }[days[k] || ''];
     if (next) days[k] = next; else delete days[k];
     await saveMarks([{ id: key, driverId: did, month: sheetMonth, days }]); document.querySelector(`[data-do=mark][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  },
+  editmarks(id) { // many days at once
+    const d = db.drivers.find(x => x.id === id), m = sheetMonth, now = today(), end = m + '-' + String(Calc.monthDays(m)).padStart(2, 0); if (!d) return;
+    const lo = d.start > m + '-01' ? d.start : m + '-01', hi = [end, now, d.end || end].sort()[0], lim = `min="${lo}" max="${hi}" required`;
+    return form('marks', 'attendance', { id: d.id + '_' + m }, null, `<h2>Edit attendance</h2><div><b>${esc(d.name)}</b>, ${monthName(m)}</div><fieldset>${inp({ a: lo }, 'a', 'From date', 'date', lim)}${inp({ b: hi }, 'b', 'To date', 'date', lim)}<label>Mark these days as<select id="f-mark" name="mark">${opt('P', 'Present')}${opt('A', 'Absent')}${opt('H', 'Half day')}${opt('', 'Empty (not marked)')}</select></label></fieldset>${foot(null)}`, 'attendance', o => {
+      if (o.b < o.a) throw new Error('To date cannot be before From date.'); const days = { ...marksOf(d.id, m) };
+      for (let k = Number(o.a.slice(8)); k <= Number(o.b.slice(8)); k++) if (o.mark) days[k] = o.mark; else delete days[k];
+      return { id: d.id + '_' + m, driverId: d.id, month: m, days };
+    });
+  },
+  async delmarks(id) {
+    const d = db.drivers.find(x => x.id === id), k = Object.keys(marksOf(id, sheetMonth)).length; if (!d || !k) return;
+    if (!await ask(`Delete the attendance of ${d.name} for ${monthName(sheetMonth)}? ${k} marked ${k === 1 ? 'day' : 'days'} will be empty and not paid. This cannot be undone.`, 'Delete attendance')) return;
+    await drop('attendance', id + '_' + sheetMonth); render(); toast('Attendance deleted');
+  },
+  async deldriver(id) {
+    const d = db.drivers.find(x => x.id === id); if (!d) return false;
+    if (db.expenses.some(e => e.driverId === id)) throw new Error('This driver has advances or salary payments, so it cannot be deleted. Delete those payments first, or tap Edit and enter the last working day.');
+    const sheets = db.attendance.filter(a => a.driverId === id), k = sheets.reduce((t, a) => t + Object.keys(a.days || {}).length, 0);
+    if (!await ask(`Delete ${d.name} completely? ${k ? k + ' marked attendance ' + (k === 1 ? 'day' : 'days') + ', the' : 'The'} salary, documents and bank details will be removed. This cannot be undone.`, 'Delete driver')) return false;
+    for (const a of sheets) await drop('attendance', a.id); await drop('drivers', id);
+    for (const v of db.vehicles.filter(v => v.id === d.vehicleId && v.driver === d.name)) await put('vehicles', { ...v, driver: '', driverPhone: '' });
+    const s = await window.claude?.use('assets'); for (const x of d.files || []) try { await s?.delete(x.id); } catch {}
+    render(); toast('Driver deleted'); return true;
   },
   async alltoday() {
     const now = today(), k = Number(now.slice(8)), m = now.slice(0, 7);

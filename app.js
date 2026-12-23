@@ -155,7 +155,7 @@ function form(kind, col, item, old, html, what, before = o => o) {
   const d = $('[data-act=delete]', f);
   if (d) d.onclick = guard(async () => {
     if (col === 'vehicles' && [...db.trips, ...db.expenses, ...db.papers, ...db.loans, ...db.drivers].some(x => x.vehicleId === item.id)) throw new Error('This lorry has trips, expenses, papers, a loan or a driver, so it cannot be deleted.');
-    if (col === 'drivers' && (db.expenses.some(e => e.driverId === item.id) || db.attendance.some(a => a.driverId === item.id && Object.keys(a.days).length))) throw new Error('This driver has attendance or payments, so it cannot be deleted. If the driver left, enter the last working day.');
+    if (col === 'drivers') { const fc = editing?.files; if (await actions.deldriver(item.id)) { fc?.all(); shut(true); } return; }
     if (col === 'loans' && db.expenses.some(e => e.loanId === item.id)) throw new Error('This loan has paid EMIs, so it cannot be deleted. Delete those EMIs first.');
     if (await ask(`Delete this ${what}? This cannot be undone.`, 'Delete')) { const fc = editing?.files; await drop(col, item.id); fc?.all(); shut(true); toast('Deleted'); }
   });
