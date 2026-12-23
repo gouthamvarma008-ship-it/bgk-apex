@@ -102,8 +102,6 @@ header nav{align-items:center}
 @media(max-width:699px){.files .frow>span{flex-basis:100%}#look .bar{flex-wrap:wrap}#look .bar b{flex-basis:100%}.cacts button{padding-inline:14px}}
 #look .bar{flex-shrink:0;height:auto}@media(max-width:699px){#look .bar{gap:10px;padding:12px 16px}#look .bar button{min-height:44px}#look .bar b{flex:0 0 100%}}
 .docs3{display:grid;gap:18px}.docs3 h4{margin:0;font:600 17px var(--head)}.flist{display:grid;gap:8px}.flist:empty{display:none}#dlg .docs3 .files{order:0;align-content:start}
-.rcs{grid-column:1/-1;list-style:none;margin:0;padding:14px 0 0;border-top:1px solid #e8ede9;display:grid;gap:8px}.rcs li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.rcs span{color:var(--mute);margin-right:auto}.rcs button{min-height:44px;border-radius:999px;border-color:transparent;background:#eef2ee;color:var(--ink);padding:6px 16px}.rcs [data-do=slip]{background:none;color:var(--green);font-weight:600}
-@media(min-width:700px){.rcs{grid-template-columns:repeat(3,auto);justify-content:start;gap:8px 44px}.rcs span{margin:0}.rcs button{min-height:36px}}
 
 #signout{position:absolute;right:16px;top:8px;min-height:36px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80;font-size:15px}#signout:hover{background:var(--dark)}
 header:has(nav[hidden]){padding-bottom:14px}.login{max-width:420px;margin:9vh auto 0;text-align:center}.login p{margin:12px 0 22px}.login button{min-height:52px;font-size:18px;padding-inline:26px}

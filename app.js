@@ -67,8 +67,7 @@ function tripCard(t) {
   return `<article class="trip"><div class="tinfo"><p class="when">${plate(t.vehicleId)}<span>${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></p><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><p class="facts">${facts.map(x => `<span>${x}</span>`).join('')}</p></div>
 <div class="cash">${money('Load price', n(t.freight))}${p > 0 ? money('Balance', p, 'owed') : p < 0 ? money('Extra received', -p) : '<p class="won"><span>Balance</span><b>Paid</b></p>'}${gain < 0 ? money('Loss', -gain, 'loss') : money('Profit', gain, 'won')}</div>
 <div class="tpeople">${people.map(([k, name, tel]) => `<p><span>${k}</span> ${esc(name)} ${phone(tel)}</p>`).join('')}</div>
-<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? 'Receipts' : 'Add receipts'}</button><button data-do="trip" data-id="${id}">Open</button></div>
-<ul class="rcs">${TRIPDOCS.map(([k, name]) => { const have = tripDocs(t, k).length; return `<li><span>${name}${have > 1 ? 's' : ''}</span>${have ? fileButtons('trips', t, k) : `<button data-do="slip" data-id="${id}|${k}" aria-label="Add ${name.toLowerCase()}">Add</button>`}</li>`; }).join('')}</ul></article>`;
+<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Receipts (${t.files.length})` : 'Add receipts'}</button><button data-do="trip" data-id="${id}">Open</button></div></article>`;
 }
 
 // Lorry papers and fuel slips, shown on the Lorries page.
