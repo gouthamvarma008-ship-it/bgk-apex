@@ -4,12 +4,15 @@ const companyFile = k => db.company.find(c => c.kind === k);
 
 function companyView() {
   const others = db.company.filter(c => !COMPANY.includes(c.kind)).sort((a, b) => a.kind.localeCompare(b.kind));
-  const card = (k, c) => `<article class="cfile${c ? '' : ' none'}"><h3>${esc(k)}</h3>
-<p>${c?.number ? `<b>${esc(c.number)}</b>` : `<span class="mute">${c ? 'Number not entered' : 'Not added yet'}</span>`}</p>
-${c?.to ? `<p>${status(c.to)} <span class="mute">Valid until ${dmy(c.to)}</span></p>` : ''}${c?.from ? `<p class="mute">From ${dmy(c.from)}</p>` : ''}${c?.note ? `<p class="mute">${esc(c.note)}</p>` : ''}
-${(c?.files || []).map((x, i) => { const ref = esc('company/' + c.id + '/' + i), kind = x.type === 'application/pdf' ? 'PDF' : 'Photo'; return `<div class="cf"><span>${kind}${c.files.length > 1 ? ' ' + (i + 1) : ''}</span><button class="file" data-do="look" data-id="${ref}">View</button><button class="file" data-do="download" data-id="${ref}">Download</button></div>`; }).join('')}
-<div class="row"><button class="${c ? '' : 'main'}" data-do="company" data-id="${esc(c ? c.id : 'new|' + k)}" aria-label="${c ? 'Edit' : 'Add'} ${esc(k)}">${c ? c.files?.length ? 'Edit' : 'Add file' : 'Add'}</button></div></article>`;
-  return `<div class="top"><h2>Company files</h2><button class="main" data-do="company">Add other file</button></div><div class="cfiles">${COMPANY.map(k => card(k, companyFile(k))).join('')}${others.map(c => card(c.kind, c)).join('')}</div>`;
+  const row = (k, c) => {
+    const files = c?.files || [], label = files.length ? files[0].type === 'application/pdf' ? 'PDF' : 'Photo' : '';
+    const dates = c ? [c.to ? status(c.to) + ' <span>Valid until ' + dmy(c.to) + '</span>' : '', c.from ? '<span>From ' + dmy(c.from) + '</span>' : '', c.note ? '<span>' + esc(c.note) + '</span>' : ''].filter(Boolean).join('') : '';
+    return `<li class="${c ? '' : 'none'}"><div class="sheet ${label ? 'has' : ''}" aria-hidden="true">${label}</div>
+<div class="cinfo"><h3>${esc(k)}</h3>${c?.number ? `<p class="cnum">${esc(c.number)}</p>` : c ? '' : '<p class="mute">Not added yet</p>'}${dates ? `<p class="cdates">${dates}</p>` : ''}</div>
+<div class="cacts">${files.map((x, i) => { const ref = esc('company/' + c.id + '/' + i), no = files.length > 1 ? ' ' + (i + 1) : ''; return `<span><button data-do="look" data-id="${ref}" aria-label="View ${esc(k)}${no}">View${no}</button><button data-do="download" data-id="${ref}" aria-label="Download ${esc(k)}${no}">Download${no}</button></span>`; }).join('')}<span><button class="${files.length ? 'quiet' : 'main'}" data-do="company" data-id="${esc(c ? c.id : 'new|' + k)}" aria-label="${c ? 'Edit' : 'Add'} ${esc(k)}">${c ? files.length ? 'Edit' : 'Add file' : 'Add'}</button></span></div></li>`;
+  };
+  const all = [...COMPANY.map(k => [k, companyFile(k)]), ...others.map(c => [c.kind, c])], saved = all.filter(x => x[1]?.files?.length).length;
+  return `<section class="ttop ctop"><div class="htop"><div><h2>Company files</h2><p>${saved} of ${all.length} files added</p></div><button class="main" data-do="company">Add other file</button></div></section><ul class="cfiles">${all.map(x => row(...x)).join('')}</ul>`;
 }
 
 function companyPanel() { // for the Profit page: company files that end within 30 days
