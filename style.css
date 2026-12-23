@@ -53,6 +53,13 @@ main{max-width:1336px;padding:26px 28px 60px}
 }
 @media(min-width:1000px) and (max-width:1249px){.trip.item{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,.9fr) 160px;gap:18px}.acts button{padding-inline:8px}}
 
+.bar{height:8px;border-radius:4px;background:#dbe4df;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--green)}.loan .nums small{display:block;font-size:14px}.loan details,.grid details{margin-top:8px}summary{color:var(--mute);cursor:pointer;padding:6px 0}
+.big button{margin-bottom:18px;border-color:#fff}
+@media(max-width:699px){nav{display:grid;grid-template-columns:repeat(3,auto)}nav a{text-align:center;padding:8px 4px 6px}.big .nums{grid-template-columns:1fr 1fr}}
+@media(min-width:1000px){.big button{margin:16px 0 0}.big .nums:has(>:nth-child(4)){grid-template-columns:repeat(4,1fr)}.big .nums:has(>:nth-child(4)) b{font-size:24px}}
+@media(min-width:1000px) and (max-width:1249px){nav a{padding-inline:9px;font-size:16px}}
+.loan .nums small b{font:600 15px Barlow,sans-serif}.emis .r{padding-right:34px!important}
+
 #signout{position:absolute;right:16px;top:8px;min-height:36px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80;font-size:15px}#signout:hover{background:var(--dark)}
 header:has(nav[hidden]){padding-bottom:14px}.login{max-width:420px;margin:9vh auto 0;text-align:center}.login p{margin:12px 0 22px}.login button{min-height:52px;font-size:18px;padding-inline:26px}
 @media(min-width:1000px){header:has(nav[hidden]){padding-block:16px}#signout{position:static;align-self:center;margin-left:14px}header h1{margin-right:auto}.login{background:#fff;border:1px solid var(--line);border-radius:10px;padding:44px 30px 30px}}
