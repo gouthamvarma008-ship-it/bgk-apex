@@ -1,0 +1,299 @@
+// Screens and saving. Records live in the page's private database: vehicles, trips, expenses, plazas, settings.
+const CATS = ['Service', 'Mechanic', 'Spare parts', 'Engine oil', 'Tyres', 'National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate', 'Lorry loan EMI', 'Other'];
+const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate'];
+const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
+const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers'];
+const db = Object.fromEntries(COLS.map(c => [c, []]));
+let store = null, loaded = false, period = 'month', lorry = '', towns = [], router = null, roads = null, editing = null;
+const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const rs = v => (v < 0 ? '-' : '') + '₹' + Math.abs(Math.round(v)).toLocaleString('en-IN');
+const money = v => `<span class="${v < 0 ? 'neg' : ''}">${rs(v)}</span>`;
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`, today = () => iso(new Date());
+const dmy = s => s ? s.split('-').reverse().join('/') : '';
+const newId = () => crypto.randomUUID();
+const vname = id => { const v = db.vehicles.find(x => x.id === id); return v ? v.number || v.name : 'All lorries'; };
+const plate = id => id ? `<span class="plate">${esc(vname(id))}</span>` : 'All lorries';
+const phone = p => p ? `<a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}">${esc(p)}</a>` : '';
+const short = s => String(s || '').split(',')[0];
+const defaultToll = () => n(db.settings.find(s => s.id === 'main')?.defaultToll ?? 500);
+
+const problem = e => ({ quota_exceeded: 'Storage is full. Delete some old records.', revoked: 'Lost the connection to your records. Close and open the app again.', invalid_argument: 'This account cannot change these records.' }[e?.code] || (e?.code ? 'Not saved. Check the internet and try again.' : e?.message || 'Something went wrong. Try again.'));
+const guard = f => async (...a) => { try { return await f(...a); } catch (e) { toast(problem(e)); } };
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.popover = 'manual'; try { t.hidePopover(); } catch {} try { t.showPopover(); } catch {} clearTimeout(toast.t); toast.t = setTimeout(() => { try { t.hidePopover(); } catch {} }, 4500); }
+function ask(text, yes) { const d = $('#ask'); d.innerHTML = `<p>${esc(text)}</p><div class="row"><button data-x="0">Cancel</button><button class="main" data-x="1">${esc(yes)}</button></div>`; d.showModal(); return new Promise(r => { d.onclick = e => { const b = e.target.closest('[data-x]'); if (b) { d.close(); r(b.dataset.x === '1'); } }; d.oncancel = () => r(false); }); }
+async function put(col, item) { if (!store) throw new Error('Your records are not open yet. Wait a moment and try again.'); const { id, ...data } = JSON.parse(JSON.stringify(item)); await store.doc(col + '/' + id).set(data); const i = db[col].findIndex(x => x.id === id), saved = { ...data, id }; i < 0 ? db[col].push(saved) : db[col][i] = saved; }
+async function drop(col, id) { await store.doc(col + '/' + id).delete(); db[col] = db[col].filter(x => x.id !== id); }
+
+function range() {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth(), fy = m >= 3 ? y : y - 1;
+  return { month: [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))], last: [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))], year: [fy + '-04-01', fy + 1 + '-03-31'], all: ['0000', '9999'] }[period];
+}
+const pick = list => { const [a, b] = range(); return list.filter(x => x.date >= a && x.date <= b && (!lorry || x.vehicleId === lorry)).sort((p, q) => q.date.localeCompare(p.date)); };
+const opt = (v, l, on) => `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`;
+const lorries = () => [...db.vehicles].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+const filters = () => `<div class="filters"><select id="period" aria-label="Period">${[['month', 'This month'], ['last', 'Last month'], ['year', 'This financial year'], ['all', 'All time']].map(([k, l]) => opt(k, l, period)).join('')}</select><select id="lorry" aria-label="Lorry">${opt('', 'All lorries', lorry)}${lorries().map(v => opt(v.id, v.number || v.name, lorry)).join('')}</select></div>`;
+// Papers of one kind for a lorry, newest first. A date typed with a Maintenance payment also counts.
+const papersOf = (vid, kind) => db.papers.filter(p => p.vehicleId === vid && p.kind === kind).sort((a, b) => (b.to || b.from || '').localeCompare(a.to || a.from || ''));
+const expiry = (vid, cat) => [...db.expenses.filter(e => e.vehicleId === vid && e.category === cat).map(e => e.validUntil), ...papersOf(vid, cat).map(p => p.to)].filter(Boolean).sort().at(-1);
+const status = d => { if (!d) return '<span class="mute">Date not entered</span>'; const k = daysTo(d); return k < 0 ? `<b class="neg">Expired ${-k} ${k === -1 ? 'day' : 'days'} ago</b>` : k === 0 ? '<b class="neg">Expires today</b>' : `<b class="${k <= 30 ? 'neg' : 'ok'}">${k} ${k === 1 ? 'day' : 'days'} left</b>`; };
+const fileButtons = (col, x) => (x?.files || []).map((f, i) => `<button class="file" data-do="look" data-id="${esc(col + '/' + x.id + '/' + i)}">${f.type === 'application/pdf' ? 'PDF' : 'Photo'}${x.files.length > 1 ? ' ' + (i + 1) : ''}</button>`).join('');
+const daysTo = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
+const dueText = d => { const k = daysTo(d); return k < 0 ? `<b class="neg">Expired ${dmy(d)}</b>` : k <= 30 ? `<b class="neg">${dmy(d)}, ${k} days left</b>` : dmy(d); };
+const num = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
+
+const wide = matchMedia('(min-width:1000px)'); // computer screens get tables and side-by-side panels
+const views = {
+  papers() {
+    const vs = lorries(), slips = [...db.trips].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
+    const period = (from, to) => from && to ? `${dmy(from)} to ${dmy(to)}` : to ? 'Valid until ' + dmy(to) : from ? 'From ' + dmy(from) : '';
+    const row = (v, k, name) => { const [p, ...past] = papersOf(v.id, k), to = expiry(v.id, k); return `<div class="paper"><div>${name}<small>${period(p?.to === to || !to ? p?.from : '', to)}</small>${to || k !== 'RC copy' ? status(to) : p ? '' : '<span class="mute">Not added</span>'}</div><div class="row">${fileButtons('papers', p)}<button data-do="paper" data-id="${esc(p ? p.id : v.id + '|' + k)}">${p ? 'Edit' : 'Add'}</button></div>${past.length ? `<details><summary>Older papers (${past.length})</summary>${past.map(o => `<div class="row"><span>${period(o.from, o.to) || 'No dates'}</span>${fileButtons('papers', o)}<button data-do="paper" data-id="${esc(o.id)}">Edit</button></div>`).join('')}</details>` : ''}</div>`; };
+    if (wide.matches) {
+      const cell = (v, k) => { const [p, ...past] = papersOf(v.id, k), to = expiry(v.id, k); return `<td>${to ? `${status(to)}<small>${p?.to === to && p.from ? dmy(p.from) + ' to<br>' : 'Until '}${dmy(to)}</small>` : p ? '<b class="ok">Added</b>' : '<span class="mute">Not added</span>'}<div class="row">${fileButtons('papers', p)}<button data-do="paper" data-id="${esc(p ? p.id : v.id + '|' + k)}" aria-label="${p ? 'Edit' : 'Add'} ${k}, ${esc(vname(v.id))}">${p ? 'Edit' : 'Add'}</button></div>${past.length ? `<details><summary>Older (${past.length})</summary>${past.map(o => `<small>${period(o.from, o.to) || 'No dates'}</small><div class="row">${fileButtons('papers', o)}<button data-do="paper" data-id="${esc(o.id)}">Edit</button></div>`).join('')}</details>` : ''}</td>`; };
+      return `<div class="top"><h2>Papers</h2></div><section class="panel"><table class="grid papers"><thead><tr><th>Lorry</th>${PAPERS.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${vs.map(v => `<tr><td>${plate(v.id)}</td>${PAPERS.map(k => cell(v, k)).join('')}</tr>`).join('')}</tbody></table></section>
+<section class="panel"><h3>Fuel slips</h3>${slips.length ? `<table class="grid"><thead><tr><th>Date</th><th>Lorry</th><th>Trip</th><th class="r">Fuel amount</th><th></th></tr></thead><tbody>${slips.map(t => `<tr><td>${dmy(t.date)}</td><td>${plate(t.vehicleId)}</td><td>${esc(short(t.from))} to ${esc(short(t.to))}</td><td class="r">${rs(n(t.diesel))}</td><td><div class="row end">${fileButtons('trips', t)}<button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add slip'}</button></div></td></tr>`).join('')}</tbody></table>` : '<p class="mute">Add a trip first, then add its fuel slip here.</p>'}</section>`;
+    }
+    return `<h2>Papers</h2><section style="margin-top:14px"><h3>National permit dates</h3>${vs.map(v => row(v, 'National permit', plate(v.id))).join('')}</section>
+${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).map(k => row(v, k, k)).join('')}</section>`).join('')}
+<section><h3>Fuel slips</h3>${slips.map(t => `<div class="paper"><div>${esc(short(t.from))} to ${esc(short(t.to))}<small>${dmy(t.date)}, ${esc(vname(t.vehicleId))}, fuel ${rs(n(t.diesel))}</small></div><div class="row">${fileButtons('trips', t)}<button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add slip'}</button></div></div>`).join('') || '<p class="mute">Add a trip first, then add its fuel slip here.</p>'}</section>`;
+  },
+  trips() {
+    const list = pick(db.trips);
+    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters()}<div class="trips">${list.map(t => { const p = Calc.pending(t); return `<article class="item trip"><div class="info"><div class="row">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></div><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><div class="mute">${[t.km && t.km + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + ' tolls, ' + rs(n(t.tollAmount)), t.driver && esc(t.driver)].filter(Boolean).join(' · ')}</div></div>
+<div class="nums">${num('Load price', rs(n(t.freight)))}${num('Balance', rs(p))}${num('Profit', money(Calc.tripProfit(t)))}</div><div class="ppl">${[['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]).map(x => `<div>${x[0]}: ${esc(x[1])} ${phone(x[2])}</div>`).join('')}</div>
+<div class="row acts"><button data-do="trip" data-id="${esc(t.id)}">Open</button><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button>${p > 0 ? `<button data-do="paid" data-id="${esc(t.id)}">Balance received</button>` : ''}</div></article>`; }).join('') || '<p class="empty">No trips in this period. Tap Add trip to enter one.</p>'}</div>`;
+  },
+  profit() {
+    const trips = pick(db.trips), exp = pick(db.expenses), s = Calc.summary(trips, exp);
+    const due = db.trips.filter(t => Calc.pending(t) > 0 && (!lorry || t.vehicleId === lorry)).sort((a, b) => a.date.localeCompare(b.date));
+    const parts = Object.entries(s.parts).filter(p => p[1] > 0).sort((a, b) => b[1] - a[1]), max = parts[0]?.[1];
+    const renew = lorries().filter(v => !lorry || v.id === lorry).flatMap(v => DOCS.map(c => ({ v, c, d: expiry(v.id, c) }))).filter(x => x.d && daysTo(x.d) <= 30).sort((a, b) => a.d.localeCompare(b.d));
+    const rows = [...lorries().filter(v => !lorry || v.id === lorry).map(v => v.id), ...(exp.some(e => !e.vehicleId) ? [''] : [])].map(id => ({ id, s: Calc.summary(trips.filter(t => t.vehicleId === id), exp.filter(e => (e.vehicleId || '') === id)) }));
+    return `<div class="top only"><h2>Profit</h2><button data-do="csv">Save for Excel</button></div>${filters()}<section class="big"><div><span>${s.profit < 0 ? 'Net loss' : 'Net profit'}</span><b>${money(s.profit)}</b></div><div class="nums">${num('Load income', rs(s.income))}${num('Trip costs', rs(s.tripCost))}${num('Maintenance', rs(s.maintenance))}</div></section>
+<div class="cols"><div>${renew.length ? `<section class="panel"><h3>Renew soon</h3><table>${renew.map(x => `<tr><td>${plate(x.v.id)}<small>${x.c}</small></td><td class="r">${dueText(x.d)}</td></tr>`).join('')}</table></section>` : ''}
+<section class="panel"><h3>Balance to collect: ${rs(due.reduce((a, t) => a + Calc.pending(t), 0))}</h3>${due.length ? `<table>${due.map(t => `<tr><td>${esc(t.partyName || t.transportName || short(t.from) + ' to ' + short(t.to))} ${phone(t.partyPhone || t.transportPhone)}<small>${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</small></td><td class="r">${rs(Calc.pending(t))}</td></tr>`).join('')}</table>` : '<p class="mute">Nothing pending.</p>'}</section></div>
+<section class="panel first"><h3>Lorry by lorry</h3><table><tr><th>Lorry</th><th class="r">Income</th><th class="r">Expenses</th><th class="r">Profit</th></tr>${rows.map(({ id, s }) => `<tr><td>${id ? plate(id) : 'Shared by all'}<small>${id ? s.trips + (s.trips === 1 ? ' trip, ' : ' trips, ') + s.km.toLocaleString('en-IN') + ' km' : ''}</small></td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr>`).join('')}<tfoot><tr><td>Total</td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr></tfoot></table></section>
+<section class="panel"><h3>Where the money went</h3>${parts.map(([k, v]) => `<div class="hb"><div><span>${esc(k)}</span><span class="r">${rs(v)}</span></div><i style="width:${v / max * 100}%"></i></div>`).join('') || '<p class="mute">No expenses in this period.</p>'}</section></div><button class="phone" data-do="csv">Save for Excel</button>`;
+  },
+  maintenance() {
+    const list = pick(db.expenses);
+    return `<div class="top"><h2>Maintenance</h2><button class="main" data-do="expense">Add expense</button></div>${filters()}${list.length && wide.matches ? `<section class="panel"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Lorry</th><th>Shop or mechanic</th><th>Details</th><th>Valid until</th><th class="r">Amount</th><th></th></tr></thead><tbody>${list.map(e => `<tr><td>${dmy(e.date)}</td><td>${esc(e.category)}</td><td>${plate(e.vehicleId)}</td><td>${esc(e.shop)} ${phone(e.shopPhone)}</td><td>${esc(e.note)}</td><td>${e.validUntil ? dmy(e.validUntil) : ''}</td><td class="r"><b>${rs(n(e.amount))}</b></td><td><div class="row end">${fileButtons('expenses', e)}<button data-do="expense" data-id="${esc(e.id)}">Open</button></div></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6">Total</td><td class="r">${rs(list.reduce((a, e) => a + n(e.amount), 0))}</td><td></td></tr></tfoot></table></section>` : list.length ? `<table>${list.map(e => `<tr><td>${esc(e.category)} ${plate(e.vehicleId)}<small>${[dmy(e.date), esc(e.shop), esc(e.note), e.validUntil && 'Valid until ' + dmy(e.validUntil)].filter(Boolean).join(', ')} ${phone(e.shopPhone)}</small></td><td class="r"><b>${rs(n(e.amount))}</b><br>${fileButtons('expenses', e)} <button data-do="expense" data-id="${esc(e.id)}">Open</button></td></tr>`).join('')}<tfoot><tr><td>Total</td><td class="r">${rs(list.reduce((a, e) => a + n(e.amount), 0))}</td></tr></tfoot></table>` : '<p class="empty">No expenses in this period. Add service, mechanic, spare parts, engine oil, permit, insurance or road tax here.</p>'}`;
+  },
+  lorries() {
+    return `<div class="top"><h2>Lorries</h2><button class="main" data-do="vehicle">Add lorry</button></div><div class="cols side"><div>${wide.matches ? `<section class="panel"><table class="grid"><thead><tr><th>Lorry number</th><th>Driver</th><th>Driver phone</th><th>Tyres</th><th>National permit</th><th></th></tr></thead><tbody>${lorries().map(v => `<tr><td>${plate(v.id)}</td><td>${esc(v.driver) || '<span class="mute">Not entered</span>'}</td><td>${phone(v.driverPhone) || '<span class="mute">Not entered</span>'}</td><td>${esc(v.tyres)}</td><td>${status(expiry(v.id, 'National permit'))}</td><td><div class="row end"><button data-do="vehicle" data-id="${esc(v.id)}">Edit</button></div></td></tr>`).join('')}</tbody></table></section>` : lorries().map(v => `<article class="item"><div class="row">${plate(v.id)}<button data-do="vehicle" data-id="${esc(v.id)}">Edit</button></div><div>${esc(v.tyres)} tyres. Driver: ${esc(v.driver) || '<span class="mute">not entered</span>'} ${phone(v.driverPhone)}</div></article>`).join('')}<p class="mute">Permit, insurance, road tax and RC are on the Papers page.</p></div>
+<section class="panel"><h3>Toll rates</h3><form id="tollform" style="padding:0"><label>Estimated toll per plaza (₹)<input id="deftoll" type="number" inputmode="numeric" min="0" required value="${defaultToll()}"></label><button style="margin-top:10px">Save rate</button></form>${db.plazas.length ? `<table>${db.plazas.map(p => `<tr><td>${esc(p.name)}<small>${rs(n(p.rate))}</small></td><td class="r"><button class="del" data-do="delplaza" data-id="${esc(p.id)}">Remove</button></td></tr>`).join('')}</table>` : ''}</section></div>`;
+  },
+};
+wide.addEventListener('change', () => render());
+const view = () => views[location.hash.slice(1)] ? location.hash.slice(1) : 'trips';
+function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + view())); }
+
+const inp = (o, name, label, type = 'text', extra = '') => `<label>${label}<input id="f-${name}" name="${name}" type="${type}" ${type === 'number' ? 'min="0" step="any" inputmode="decimal"' : ''} value="${esc(o[name])}" ${extra}></label>`;
+const lorrySel = (id, all) => `<label>Lorry<select id="f-vehicleId" name="vehicleId" ${all ? '' : 'required'}>${all ? opt('', 'All lorries', id || '') : ''}${lorries().map(v => opt(v.id, v.number || v.name, id)).join('')}</select></label>`;
+const foot = (old, top = '') => `<div class="foot">${top}<div class="row">${old ? '<button type="button" class="del" data-act="delete" style="margin-right:auto">Delete</button>' : ''}<button type="button" data-act="cancel">Cancel</button><button class="main">Save</button></div></div>`;
+function form(kind, col, item, old, html, what, before = o => o) {
+  dlg.innerHTML = `<form>${html}</form>`; const f = $('form', dlg);
+  const shut = done => { if (done !== true) editing?.files?.undo(); editing = null; dlg.close(); dlg.innerHTML = ''; render(); };
+  f.onsubmit = guard(async ev => {
+    ev.preventDefault(); const fc = editing?.files; if (fc?.busy) throw new Error('Wait until the file has finished uploading.');
+    const o = { ...item, ...Object.fromEntries(new FormData(f)) }; if (fc) o.files = fc.list;
+    f.querySelectorAll('input[type=number]').forEach(i => { if (i.name) o[i.name] = i.value === '' ? '' : Number(i.value); });
+    const b = $('button.main', f); b.disabled = true; b.textContent = 'Saving';
+    try { await put(col, await before(o)); } finally { b.disabled = false; b.textContent = 'Save'; }
+    fc?.done(); const [a, z] = range(); shut(true); toast(o.date && (o.date < a || o.date > z) ? 'Saved. Change the period to see it in the list.' : 'Saved');
+  });
+  const leave = guard(async () => { if (!editing?.files?.unsaved?.() || await ask('Your new photo or PDF is not saved. Close without saving it?', 'Close without saving')) shut(); });
+  $('[data-act=cancel]', f).onclick = leave; dlg.oncancel = e => { e.preventDefault(); leave(); };
+  const d = $('[data-act=delete]', f);
+  if (d) d.onclick = guard(async () => {
+    if (col === 'vehicles' && [...db.trips, ...db.expenses, ...db.papers].some(x => x.vehicleId === item.id)) throw new Error('This lorry has trips, expenses or papers, so it cannot be deleted.');
+    if (await ask(`Delete this ${what}? This cannot be undone.`, 'Delete')) { const fc = editing?.files; await drop(col, item.id); fc?.all(); shut(true); toast('Deleted'); }
+  });
+  editing = { kind, id: old ? item.id : null, f, extra: () => ({}) };
+  if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; return f;
+}
+
+// Photos and PDFs. They upload when chosen; the record keeps only their ids.
+async function smaller(file) { // phone photos are large: keep them readable but light
+  if (!file.type.startsWith('image/')) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode(); const k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight));
+    if (k === 1 && file.size < 1.5e6 && /jpeg|png|webp/.test(file.type)) return file;
+    const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    return await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('This photo could not be read.')), 'image/jpeg', .86));
+  } catch { throw new Error('This photo could not be read. Try a JPG photo or a PDF.'); } finally { URL.revokeObjectURL(url); }
+}
+const fileProblem = e => ({ too_large: 'This file is too big. The limit is 10 MB.', unsupported_type: 'Only photos and PDF files can be added.', quota_or_state: 'File storage is full. Delete some old files.' }[e?.code] || (e?.code ? 'The file did not upload. Check the internet and try again.' : e.message));
+function fileField(f, start) {
+  const box = $('#files', f), kept = (start || []).slice(), added = []; const c = { list: kept.slice(), busy: 0 };
+  const wipe = async ids => { const a = await window.claude?.use('assets'); for (const id of ids) try { await a?.delete(id); } catch {} };
+  c.undo = () => { c.closed = true; wipe(added); }; c.done = () => wipe([...kept.map(x => x.id), ...added].filter(id => !c.list.some(x => x.id === id))); c.all = () => wipe([...new Set([...kept, ...c.list].map(x => x.id).concat(added))]);
+  const show = () => { box.innerHTML = c.list.map((x, i) => `<div class="row"><span>${esc(x.name)}</span><button type="button" class="del" data-rm="${i}">Remove</button></div>`).join('') + (c.busy ? '<p class="mute">Uploading…</p>' : c.list.some(x => added.includes(x.id)) ? '<p class="keep">Not saved yet. Tap Save to keep this file.</p>' : ''); c.unsaved = () => c.busy > 0 || c.list.some(x => added.includes(x.id));
+    box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { c.list = c.list.filter((_, i) => i !== +b.dataset.rm); show(); }); };
+  $('#pickfile', f).onchange = guard(async e => {
+    const files = [...e.target.files]; e.target.value = ''; const a = await window.claude?.use('assets'); if (!a) throw new Error('Files cannot be added with this account.');
+    for (const file of files) { c.busy++; show(); try { const b = await smaller(file), type = b.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : ''); if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type)) throw { code: 'unsupported_type' }; const r = await a.upload(b, { type }); if (c.closed) wipe([r.id]); else { added.push(r.id); c.list = [...c.list, { id: r.id, name: file.name || 'Photo', type }]; } } catch (err) { toast(fileProblem(err)); } finally { c.busy--; show(); } }
+  });
+  show(); return c;
+}
+const filesHtml = label => `<div class="wide files"><div id="files" aria-live="polite"></div><label class="btn" for="pickfile">${label}</label><input id="pickfile" type="file" accept="image/jpeg,image/png,application/pdf" multiple></div>`;
+// Shows a saved photo or PDF inside the app.
+async function lookAt(x) {
+  const d = $('#look'); let url = '/_blob/' + encodeURIComponent(x.id); d.innerHTML = `<div class="row bar"><b>${esc(x.name)}</b><button data-shut>Close</button></div><div id="sheet"><p class="empty">Opening…</p></div>`;
+  $('[data-shut]', d).onclick = () => d.close(); d.showModal(); const s = $('#sheet', d);
+  if (window.fileUrl) try { url = await window.fileUrl(x.id); } catch { s.innerHTML = '<p class="empty">This file did not open. Check the internet and try again.</p>'; return; }
+  if (x.type !== 'application/pdf') { const im = new Image(); im.alt = x.name; im.onload = () => s.replaceChildren(im); im.onerror = () => { s.innerHTML = '<p class="empty">This photo did not open. Check the internet and try again.</p>'; }; im.src = url; return; }
+  try {
+    if (!window.pdfjsLib) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = PDFJS + 'pdf.min.js'; t.onload = ok; t.onerror = no; document.head.append(t); });
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+    const r = await fetch(url); if (!r.ok) throw new Error('missing'); const pdf = await pdfjsLib.getDocument({ data: await r.arrayBuffer(), isEvalSupported: false }).promise; s.replaceChildren();
+    for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) { const p = await pdf.getPage(i), w = Math.min(1600, s.clientWidth * Math.min(devicePixelRatio, 2)), v = p.getViewport({ scale: w / p.getViewport({ scale: 1 }).width }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; s.append(c); await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; }
+  } catch { s.innerHTML = `<p class="empty">This PDF did not open here. <a target="_blank" rel="noopener" href="${url}">Open the file</a></p>`; }
+}
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+
+// Draws the route over India's main highways, with numbered toll plazas.
+function drawMap(el, line, plazas) {
+  el.hidden = !line?.length; if (el.hidden) return;
+  const W = el.clientWidth, H = el.clientHeight || 280, my = la => Math.asinh(Math.tan(la * Math.PI / 180)) * 180 / Math.PI;
+  const xs = line.map(p => p[0]), ys = line.map(p => my(p[1])), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min((W - 90) / Math.max(x1 - x0, .05), (H - 90) / Math.max(y1 - y0, .05)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const X = lo => +(W / 2 + (lo - cx) * k).toFixed(1), Y = la => +(H / 2 - (my(la) - cy) * k).toFixed(1), on = (lo, la, m = 0) => { const x = X(lo), y = Y(la); return x > -m && x < W + m && y > -m && y < H + m; };
+  let path = ''; if (roads) for (const l of roads.lines(k > 150 ? 2 : 1)) if (l.some(p => on(p[1], p[0], 40))) path += 'M' + l.map(p => X(p[1]) + ' ' + Y(p[0])).join('L');
+  const boxes = [], ends = [[line[0], 'Load', '#0b5a3c'], [line.at(-1), 'Unload', '#b3261e']]; ends.forEach(([p]) => boxes.push([X(p[0]), Y(p[1])]));
+  const label = towns.filter(t => (t.city || k > 150) && on(t.lon, t.lat, -20)).sort((a, b) => b.city - a.city).filter(t => { const x = X(t.lon), y = Y(t.lat); if (boxes.some(b => Math.abs(b[0] - x) < 74 && Math.abs(b[1] - y) < 26)) return false; boxes.push([x, y]); return boxes.length < 22; }).map(t => `<text x="${X(t.lon)}" y="${Y(t.lat)}">${esc(t.name)}</text>`).join('');
+  const pts = line.map(p => X(p[0]) + ',' + Y(p[1])).join(' ');
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Map of the route with toll plazas"><path d="${path}" stroke="#d9cfae" stroke-width="1.6"/>${label}<polyline points="${pts}" stroke="#fff" stroke-width="8"/><polyline points="${pts}" stroke="#257de0" stroke-width="4.5"/>${(plazas || []).map((p, i) => `<circle cx="${X(p.lon)}" cy="${Y(p.lat)}" r="9.5" fill="#f7c61b" stroke="#111" stroke-width="1.4"/><text class="t" x="${X(p.lon)}" y="${Y(p.lat) + 4}">${i + 1}</text>`).join('')}${ends.map(([p, t, c]) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="8" fill="${c}" stroke="#fff" stroke-width="3"/><text class="e" x="${X(p[0])}" y="${Y(p[1]) - 13}">${t}</text>`).join('')}</svg>`;
+}
+const findPlaza = p => db.plazas.find(k => gap(k.lat, k.lon, p.lat, p.lon) < 1500);
+const OLD = { bangalore: 'Bengaluru', vizag: 'Visakhapatnam', bellary: 'Ballari', tumkur: 'Tumakuru', mysore: 'Mysuru', mangalore: 'Mangaluru', belgaum: 'Belagavi', gulbarga: 'Kalaburagi', bijapur: 'Vijayapura', shimoga: 'Shivamogga', hospet: 'Hosapete', pondicherry: 'Puducherry', trichy: 'Tiruchirappalli', tuticorin: 'Thoothukudi', calicut: 'Kozhikode', cochin: 'Kochi', trivandrum: 'Thiruvananthapuram', baroda: 'Vadodara', calcutta: 'Kolkata', bombay: 'Mumbai', madras: 'Chennai', bhubaneswar: 'Bhubaneshwar', allahabad: 'Prayagraj', aurangabad: 'Chhatrapati Sambhajinagar', rajahmundry: 'Rajamahendravaram', cuddapah: 'Kadapa', delhi: 'New Delhi' };
+function places(q) {
+  q = q.toLowerCase(); for (const o in OLD) if (q.length > 3 && o.startsWith(q) && towns.some(t => t.name === OLD[o])) { const hit = towns.filter(t => t.name === OLD[o]).sort((a, b) => b.city - a.city)[0]; return [hit, ...search(q).filter(t => t !== hit)].slice(0, 6); }
+  return search(q);
+}
+function search(q) { const out = [];
+  for (const t of towns) { const s = t.name.toLowerCase(), r = s === q ? 0 : s.startsWith(q) ? 1 : s.includes(q) ? 3 : -1; if (r >= 0) out.push([r - (t.city ? .5 : 0), t]); }
+  return out.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 6).map(x => x[1]);
+}
+
+const actions = {
+  look(ref) { const [col, id, i] = ref.split('/'); return lookAt(db[col].find(x => x.id === id).files[i]); },
+  slip(id) { // just the bill and the fuel amount, without the whole trip form
+    const t = db.trips.find(x => x.id === id); if (!t) return;
+    const f = form('slip', 'trips', t, null, `<h2>Fuel slip</h2><p>${plate(t.vehicleId)} ${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</p><fieldset>${inp(t, 'diesel', 'Total fuel amount for this trip (₹)', 'number')}${filesHtml('Add fuel slip photo or PDF')}</fieldset>${foot(null)}`, 'trip');
+    editing.id = id; editing.files = fileField(f, t.files); return f;
+  },
+  paper(id, back) {
+    const old = db.papers.find(p => p.id === id), [vid, kind] = old ? [] : String(id || '').split('|');
+    const p = old || { id: newId(), vehicleId: vid, kind: kind || 'National permit' };
+    const f = form('paper', 'papers', p, old, `<h2>${esc(p.kind)}</h2><div>${plate(p.vehicleId)}</div><fieldset>${inp(p, 'from', 'Start date', 'date')}${inp(p, 'to', 'Valid until', 'date')}${inp(p, 'number', 'Paper number')}${filesHtml('Add photo or PDF')}</fieldset>${old ? '<p><button type="button" id="renew">Add renewed paper</button></p>' : ''}${foot(old)}`, 'paper', o => {
+      if (o.from && o.to && o.to < o.from) throw new Error('Valid until cannot be before the start date.');
+      if (!o.from && !o.to && !o.files.length) throw new Error('Add a date or a file first.'); return o;
+    });
+    if (!old) editing.id = vid + '|' + p.kind;
+    editing.files = fileField(f, back?.files || p.files); if (old) $('#renew', f).onclick = () => { editing.files.undo(); actions.paper(p.vehicleId + '|' + p.kind); };
+    return f;
+  },
+  vehicle(id) {
+    const old = db.vehicles.find(v => v.id === id), v = old || { id: newId(), name: 'Lorry ' + (db.vehicles.length + 1), tyres: 14 };
+    return form('vehicle', 'vehicles', v, old, `<h2>${old ? 'Edit' : 'Add'} lorry</h2><fieldset>${inp(v, 'number', 'Lorry number', 'text', 'placeholder="AP 00 XX 0000" autocapitalize="characters"')}${inp(v, 'name', 'Short name', 'text', 'required')}${inp(v, 'driver', 'Driver name')}${inp(v, 'driverPhone', 'Driver phone', 'tel')}${inp(v, 'tyres', 'Tyres', 'number')}</fieldset>${foot(old)}`, 'lorry', o => ({ ...o, number: o.number.trim().toUpperCase() }));
+  },
+  expense(id) {
+    const old = db.expenses.find(e => e.id === id), e = old || { id: newId(), date: today(), vehicleId: lorry || lorries()[0]?.id, category: 'Service' };
+    const f = form('expense', 'expenses', e, old, `<h2>${old ? 'Edit' : 'Add'} expense</h2><fieldset><label>Type<select id="f-category" name="category">${CATS.map(c => opt(c, c, e.category)).join('')}</select></label>${lorrySel(e.vehicleId, true)}${inp(e, 'amount', 'Amount (₹)', 'number', 'required')}${inp(e, 'date', 'Date', 'date', 'required')}<label id="vu" class="wide">Valid until<input id="f-validUntil" name="validUntil" type="date" value="${esc(e.validUntil)}"></label>${inp(e, 'shop', 'Shop or mechanic')}${inp(e, 'shopPhone', 'Phone', 'tel')}<label class="wide">Details<input id="f-note" name="note" value="${esc(e.note)}" placeholder="Part name, km reading, bill number"></label>${filesHtml('Add bill photo or PDF')}</fieldset>${foot(old)}`, 'expense', o => ({ ...o, validUntil: DOCS.includes(o.category) ? o.validUntil : '' }));
+    editing.files = fileField(f, e.files); const t = () => $('#vu', f).hidden = !DOCS.includes(f.category.value); f.category.onchange = t; t(); return f;
+  },
+  trip(id, back) {
+    const old = db.trips.find(t => t.id === id), t = structuredClone(old || { id: newId(), date: today(), vehicleId: lorry || lorries()[0]?.id, plazas: null });
+    const f = form('trip', 'trips', t, old, `<h2>${old ? 'Edit' : 'Add'} trip</h2>
+<fieldset>${['from', 'to'].map(k => `<div class="pick wide">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type a town, then choose it"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}
+<div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}</fieldset>
+<fieldset><legend>Load price</legend>${inp(t, 'freight', 'Total load price (₹)', 'number', 'required')}${inp(t, 'advance', 'Advance taken (₹)', 'number')}<label>Balance amount (₹)<input id="balance" readonly tabindex="-1"></label>${inp(t, 'received', 'Balance received later (₹)', 'number')}</fieldset>
+<fieldset><legend>Trip expenses</legend>${inp(t, 'transportCommission', 'Commission (₹)', 'number')}${inp(t, 'driverCommission', 'Driver commission (₹)', 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}${filesHtml('Add fuel slip')}${inp(t, 'tollAmount', 'Toll to pay (₹)', 'number')}${inp(t, 'otherCost', 'Other costs (₹)', 'number')}${inp(t, 'otherNote', 'Other costs are for')}
+<label class="chk wide"><input id="f-commissionCut" type="checkbox" name="commissionCut" ${t.commissionCut ? 'checked' : ''}> Commission is cut from my balance</label></fieldset>
+<fieldset><legend>Distance and tolls</legend>${inp(t, 'km', 'Distance (km)', 'number')}${inp(t, 'tollCount', 'Number of tolls', 'number')}</fieldset>
+<fieldset><legend>Phone numbers</legend>${inp(t, 'transportName', 'Transport name')}${inp(t, 'transportPhone', 'Transport number', 'tel')}${inp(t, 'partyName', 'Party name')}${inp(t, 'partyPhone', 'Party number', 'tel')}${inp(t, 'unloadName', 'Unload person')}${inp(t, 'unloadPhone', 'Unload person number', 'tel')}${inp(t, 'material', 'Load material')}</fieldset>${foot(old, '<div class="nums" id="totals"></div>')}`, 'trip', async o => {
+      if (o.unloadDate && o.unloadDate < o.date) throw new Error('Unload date cannot be before the load date.');
+      Object.assign(o, { commissionCut: f.commissionCut.checked, tollManual: st.tollManual, fromGeo: st.from, toGeo: st.to, plazas: st.plazas && st.plazas.map(({ edited, ...p }) => p), line: st.line && st.line.flat() });
+      for (const p of st.plazas || []) if (p.edited) await put('plazas', { id: findPlaza(p)?.id || newId(), name: p.name, lat: p.lat, lon: p.lon, rate: p.rate });
+      return o;
+    });
+    const pairs = a => a ? a.reduce((r, v, i) => (i % 2 ? r.at(-1).push(v) : r.push([v]), r), []) : null;
+    const st = back || { from: t.fromGeo || null, to: t.toGeo || null, plazas: t.plazas || null, line: pairs(t.line), tollManual: !!t.tollManual };
+    editing.extra = () => ({ st }); editing.files = fileField(f, t.files); const box = $('#route', f);
+    const show = () => {
+      drawMap($('#map', f), st.from && st.to ? st.line : null, st.plazas);
+      if (!st.from || !st.to || !st.line) { box.innerHTML = '<span class="mute">Choose both locations from the list to see the distance and tolls.</span>'; return; }
+      box.innerHTML = `<div class="answer"><b>${esc(f.km.value)} km</b><b id="tollnum"></b><b id="tollsum"></b></div>${st.plazas.length ? `<div class="tl">${st.plazas.map((p, i) => `<label for="toll-${i}" style="display:block;color:inherit">${i + 1}. ${esc(p.name)} <small>at ${p.atKm} km</small></label><input id="toll-${i}" type="number" inputmode="decimal" min="0" data-i="${i}" value="${esc(p.rate)}">`).join('')}</div>` : ''}<p class="mute" style="margin:6px 0">Toll amounts are estimates until you type the real FASTag amount. The app remembers it. Type 0 if a plaza takes no toll. The map can miss some plazas.</p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${st.from.lat},${st.from.lon}&destination=${st.to.lat},${st.to.lon}">Check in Google Maps</a><br><small class="mute">Road data © OpenStreetMap contributors</small>`;
+      box.querySelectorAll('[data-i]').forEach(i => i.oninput = () => { const p = st.plazas[i.dataset.i]; p.rate = n(i.value); p.edited = true; st.tollManual = false; fill(); });
+    };
+    const totals = () => {
+      const o = Object.fromEntries(new FormData(f)); o.commissionCut = f.commissionCut.checked;
+      $('#balance', f).value = Math.round(Calc.pending(o)).toLocaleString('en-IN'); $('#totals', f).innerHTML = num('Balance', rs(Calc.pending(o))) + num('Expenses', rs(Calc.tripCost(o))) + num('Profit', money(Calc.tripProfit(o)));
+      const s = $('#tollsum', f); if (s) { s.textContent = rs(n(f.tollAmount.value)); $('#tollnum', f).textContent = n(f.tollCount.value) + (n(f.tollCount.value) === 1 ? ' toll' : ' tolls'); }
+    };
+    const fill = () => { if (st.plazas && !st.tollManual) { f.tollAmount.value = st.plazas.reduce((a, p) => a + n(p.rate), 0); f.tollCount.value = st.plazas.filter(p => n(p.rate) > 0).length; } totals(); };
+    const calc = async () => {
+      if (!st.from || !st.to) return; box.textContent = 'Finding the road, distance and tolls…'; const { from, to } = st;
+      try {
+        const find = await router; await new Promise(r => setTimeout(r, 30)); if (from !== st.from || to !== st.to || !f.isConnected) return;
+        const r = find(from, to); if (!r) throw new Error('none');
+        st.line = r.line; st.plazas = r.plazas.map(p => { const k = findPlaza(p); return { ...p, name: k?.name || p.name, rate: k ? n(k.rate) : defaultToll() }; });
+        f.km.value = r.km; f.tollCount.value = st.plazas.length; st.tollManual = false; show(); fill();
+      } catch { box.innerHTML = '<span class="neg">Could not work out this road. Type the distance and tolls below.</span>'; }
+    };
+    for (const k of ['from', 'to']) {
+      const i = f.elements[k], opts = $(`[data-k=${k}]`, f);
+      i.oninput = () => {
+        if (st[k]) { st[k] = st.line = st.plazas = null; f.km.value = f.tollCount.value = f.tollAmount.value = ''; st.tollManual = false; show(); }
+        const q = i.value.trim(); opts.hidden = q.length < 2; if (opts.hidden) return;
+        const list = places(q); opts.innerHTML = list.map((p, x) => `<button type="button" data-x="${x}">${esc(p.name)}${p.state ? `, <span class="mute">${esc(p.state)}</span>` : ''}</button>`).join('') || '<button type="button" disabled>No town found. Try the nearest bigger town.</button>';
+        opts.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { const p = list[b.dataset.x]; i.value = p.name + (p.state ? ', ' + p.state : ''); st[k] = { lat: p.lat, lon: p.lon }; opts.hidden = true; i.blur(); calc(); });
+      };
+      i.closest('.pick').addEventListener('focusout', () => setTimeout(() => { if (!i.closest('.pick')?.contains(document.activeElement)) opts.hidden = true; }, 250));
+    }
+    f.tollAmount.addEventListener('input', () => { st.tollManual = true; });
+    f.addEventListener('input', totals); f.commissionCut.onchange = totals;
+    const usualOf = () => db.vehicles.find(v => v.id === f.vehicleId.value)?.driver || ''; let usual = usualOf(); if (!old && !f.driver.value) f.driver.value = usual;
+    f.vehicleId.addEventListener('change', () => { const next = usualOf(); if (!f.driver.value || f.driver.value === usual) f.driver.value = next; usual = next; });
+    show(); totals(); return f;
+  },
+  async paid(id) { const t = db.trips.find(x => x.id === id), p = Calc.pending(t); if (await ask(`Mark ${rs(p)} as received for ${short(t.from)} to ${short(t.to)}?`, 'Received')) { await put('trips', { ...t, received: n(t.received) + p }); render(); toast('Balance marked as received'); } },
+  async delplaza(id) { if (await ask('Remove this saved toll rate?', 'Remove')) { await drop('plazas', id); render(); } },
+  async csv() {
+    const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v) && isNaN(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    const s = Calc.summary(pick(db.trips), pick(db.expenses)), rows = [['TRIPS'], ['Load date', 'Unload date', 'Lorry', 'Driver', 'Load location', 'Unload location', 'Km', 'Tolls', 'Material', 'Transport', 'Transport number', 'Party', 'Party number', 'Unload person', 'Unload number', 'Load price', 'Advance', 'Balance received', 'Balance pending', 'Fuel', 'Toll amount', 'Commission', 'Driver commission', 'Other costs', 'Total cost', 'Profit'],
+      ...pick(db.trips).map(t => [dmy(t.date), dmy(t.unloadDate), vname(t.vehicleId), t.driver, t.from, t.to, t.km, t.tollCount, t.material, t.transportName, t.transportPhone, t.partyName, t.partyPhone, t.unloadName, t.unloadPhone, t.freight, t.advance, t.received, Calc.pending(t), t.diesel, t.tollAmount, t.transportCommission, t.driverCommission, t.otherCost, Calc.tripCost(t), Calc.tripProfit(t)]),
+      [], ['MAINTENANCE'], ['Date', 'Lorry', 'Type', 'Shop', 'Phone', 'Details', 'Valid until', 'Amount'], ...pick(db.expenses).map(e => [dmy(e.date), vname(e.vehicleId), e.category, e.shop, e.shopPhone, e.note, dmy(e.validUntil), e.amount]), [], ['Total income', s.income], ['Total expenses', s.totalCost], ['Net profit', s.profit]];
+    const d = await window.claude?.use('downloads'); if (!d) throw new Error('Saving files is not available here.');
+    try { await d.save({ filename: `BGK-Apex-${today()}.csv`, data: '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') }); } catch { toast('File was not saved.'); }
+  },
+};
+$('#main').addEventListener('click', guard(async e => { const b = e.target.closest('[data-do]'); if (b) await actions[b.dataset.do](b.dataset.id); }));
+$('#main').addEventListener('change', e => { if (e.target.id === 'period') { period = e.target.value; render(); } if (e.target.id === 'lorry') { lorry = e.target.value; render(); } });
+$('#main').addEventListener('submit', guard(async e => { e.preventDefault(); await put('settings', { id: 'main', defaultToll: Number($('#deftoll').value) }); toast('Saved'); }));
+addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+
+// The highway map loads once; the phone keeps it for later visits.
+router = (async () => {
+  const [r, t] = await Promise.all(['roads.json', 'towns.json'].map(async u => { const x = await fetch(u); if (!x.ok) throw new Error(u); return x.json(); }));
+  towns = t.map(([name, state, lat, lon, city]) => ({ name, state, lat, lon, city }));
+  const find = makeRouter(r); roads = find; return find;
+})(); router.catch(() => toast('The road map did not load. Close and open the app again.'));
+
+// An unfinished form comes back if the page updates while it is open.
+const hot = window.claude?.hot; let restore = null;
+hot?.snapshot?.(() => editing ? { kind: editing.kind, id: editing.id, vals: [...editing.f.querySelectorAll('[name]')].map(i => [i.name, i.type === 'checkbox' ? i.checked : i.value]), ...editing.extra() } : null);
+function reopen() { const s = restore; restore = null; if (!s?.kind) return; const f = actions[s.kind](s.id, s.st); for (const [k, v] of s.vals) { const i = f.elements[k]; if (i) i.type === 'checkbox' ? i.checked = v : i.value = v; } f.dispatchEvent(new Event('input')); }
+async function start(data) {
+  restore = data; const wait = setTimeout(() => { if (!loaded) $('#main').innerHTML = '<p class="empty">Your records are taking long to open. Check the internet and that you are signed in with your own account.</p>'; }, 12000);
+  store = await window.claude?.use('db');
+  if (!store) { clearTimeout(wait); $('#main').innerHTML = '<p class="empty">Sign in with your own account to open your records.</p>'; return; }
+  const got = new Set();
+  for (const c of COLS) store.collection(c).onSnapshot(s => {
+    db[c] = s.docs.map(d => ({ ...d.data(), id: d.id })); if (!s.metadata?.fromCache || s.docs.length) got.add(c);
+    if (got.size === COLS.length || !s.metadata?.fromCache && COLS.every(x => got.has(x))) { clearTimeout(wait); const first = !loaded; loaded = true; if (!document.activeElement?.closest('#main input, #main select')) render(); if (first) reopen(); }
+  }, e => toast(problem(e)));
+}
+hot?.ready ? hot.ready(start) : start(null);
