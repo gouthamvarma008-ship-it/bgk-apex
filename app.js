@@ -55,14 +55,14 @@ const emiWhen = (d, short) => { const k = daysTo(d); return k < 0 ? `<b class="n
 const num = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
 
 const wide = matchMedia('(min-width:1000px)'); // computer screens get tables and side-by-side panels
-// One trip: the route drawn as a road with a highway milestone, then the money, then the buttons.
+// One trip: the route, the details, the money, then the buttons.
 const region = p => { const a = String(p || '').split(',').map(x => x.trim()).filter(Boolean); return a.slice(Math.max(1, a.length - 2)).join(', '); };
 function tripCard(t) {
   const p = Calc.pending(t), id = esc(t.id), people = [['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]);
-  const facts = [['Driver', esc(t.driver)], ['Load', [n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.material)].filter(Boolean).join(', ')], ['Tolls', t.tollCount !== '' && t.tollCount != null && t.tollCount + ' for ' + rs(n(t.tollAmount))], ['Diesel', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres'], ...people.map(x => [x[0], esc(x[1]) + ' ' + phone(x[2])])].filter(x => x[1]);
+  const facts = [['Distance', n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km'], ['Driver', esc(t.driver)], ['Load', [n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.material)].filter(Boolean).join(', ')], ['Tolls', t.tollCount !== '' && t.tollCount != null && t.tollCount + ' for ' + rs(n(t.tollAmount))], ['Diesel', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres'], ...people.map(x => [x[0], esc(x[1]) + ' ' + phone(x[2])])].filter(x => x[1]);
   const place = (v, c) => `<div class="${c}"><h3>${esc(short(v))}</h3><small>${esc(region(v))}</small></div>`;
   return `<article class="trip"><div class="thead">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span><span class="pill ${p > 0 ? 'due' : 'paid'}">${p > 0 ? 'Balance due' : 'Fully paid'}</span></div>
-<div class="way">${place(t.from, 'a')}<div class="road">${n(t.km) > 0 ? `<span class="stone"><b>${n(t.km).toLocaleString('en-IN')}</b>km</span>` : ''}</div>${place(t.to, 'z')}</div>
+<div class="way">${place(t.from, 'a')}<svg class="arrow" viewBox="0 0 40 40" role="img" aria-label="to"><circle cx="20" cy="20" r="20"/><path d="M11 20h17M21 13l7 7-7 7"/></svg>${place(t.to, 'z')}</div>
 ${facts.length ? `<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
 <div class="tfoot"><div class="cash">${num('Load price', rs(n(t.freight)))}${num('Expenses', rs(Calc.tripCost(t)))}${num('Balance', rs(p))}<div class="gain"><span>${Calc.tripProfit(t) < 0 ? 'Loss' : 'Profit'}</span><b>${money(Calc.tripProfit(t))}</b></div></div>
 <div class="tacts">${p > 0 ? `<button data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button><button class="main" data-do="trip" data-id="${id}">Open</button></div></div></article>`;
