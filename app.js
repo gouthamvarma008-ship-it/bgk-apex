@@ -25,9 +25,15 @@ function ask(text, yes) { const d = $('#ask'); d.innerHTML = `<p>${esc(text)}</p
 async function put(col, item) { if (!store) throw new Error('Your records are not open yet. Wait a moment and try again.'); const { id, ...data } = JSON.parse(JSON.stringify(item)); await store.doc(col + '/' + id).set(data); const i = db[col].findIndex(x => x.id === id), saved = { ...data, id }; i < 0 ? db[col].push(saved) : db[col][i] = saved; }
 async function drop(col, id) { await store.doc(col + '/' + id).delete(); db[col] = db[col].filter(x => x.id !== id); }
 
-function range() {
+function range(p = period) {
   const d = new Date(), y = d.getFullYear(), m = d.getMonth(), fy = m >= 3 ? y : y - 1;
-  return { month: [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))], last: [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))], year: [fy + '-04-01', fy + 1 + '-03-31'], all: ['0000', '9999'] }[period];
+  return { month: [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))], last: [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))], year: [fy + '-04-01', fy + 1 + '-03-31'], all: ['0000', '9999'] }[p];
+}
+// After saving, move the filters so the saved trip or expense is always in the list.
+function reveal(o) {
+  const inside = p => { const [a, z] = range(p); return o.date >= a && o.date <= z; };
+  if (lorry && o.vehicleId !== lorry) lorry = '';
+  if (!inside(period)) period = ['month', 'last', 'year', 'all'].find(inside) || 'all';
 }
 const pick = list => { const [a, b] = range(); return list.filter(x => x.date >= a && x.date <= b && (!lorry || x.vehicleId === lorry)).sort((p, q) => q.date.localeCompare(p.date)); };
 const opt = (v, l, on) => `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`;
@@ -61,8 +67,8 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
 <section><h3>Fuel slips</h3>${slips.map(t => `<div class="paper"><div>${esc(short(t.from))} to ${esc(short(t.to))}<small>${dmy(t.date)}, ${esc(vname(t.vehicleId))}, fuel ${rs(n(t.diesel))}</small></div><div class="row">${fileButtons('trips', t)}<button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add slip'}</button></div></div>`).join('') || '<p class="mute">Add a trip first, then add its fuel slip here.</p>'}</section>`;
   },
   trips() {
-    const list = pick(db.trips);
-    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters()}<div class="trips">${list.map(t => { const p = Calc.pending(t); return `<article class="item trip"><div class="info"><div class="row">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></div><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><div class="mute">${[t.km && t.km + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + ' tolls, ' + rs(n(t.tollAmount)), n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), t.driver && esc(t.driver)].filter(Boolean).join(' · ')}</div></div>
+    const list = pick(db.trips), more = db.trips.length - list.length;
+    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters()}${more ? `<p class="hid"><span>${more} ${more === 1 ? 'trip is' : 'trips are'} hidden because of the filter above.</span><button data-do="alltrips">Show all trips</button></p>` : ''}<div class="trips">${list.map(t => { const p = Calc.pending(t); return `<article class="item trip"><div class="info"><div class="row">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></div><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><div class="mute">${[t.km && t.km + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + ' tolls, ' + rs(n(t.tollAmount)), n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), t.driver && esc(t.driver)].filter(Boolean).join(' · ')}</div></div>
 <div class="nums">${num('Load price', rs(n(t.freight)))}${num('Balance', rs(p))}${num('Profit', money(Calc.tripProfit(t)))}</div><div class="ppl">${[['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]).map(x => `<div>${x[0]}: ${esc(x[1])} ${phone(x[2])}</div>`).join('')}</div>
 <div class="row acts"><button data-do="trip" data-id="${esc(t.id)}">Open</button><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button>${p > 0 ? `<button data-do="paid" data-id="${esc(t.id)}">Balance received</button>` : ''}</div></article>`; }).join('') || '<p class="empty">No trips in this period. Tap Add trip to enter one.</p>'}</div>`;
   },
@@ -114,7 +120,7 @@ function form(kind, col, item, old, html, what, before = o => o) {
     f.querySelectorAll('input[type=number]').forEach(i => { if (i.name) o[i.name] = i.value === '' ? '' : Number(i.value); });
     const b = $('button.main', f); b.disabled = true; b.textContent = 'Saving';
     try { await put(col, await before(o)); } finally { b.disabled = false; b.textContent = 'Save'; }
-    fc?.done(); const [a, z] = range(); shut(true); toast(o.date && (o.date < a || o.date > z) ? 'Saved. Change the period to see it in the list.' : 'Saved');
+    fc?.done(); if (kind === 'trip' || kind === 'expense') reveal(o); shut(true); toast('Saved');
   });
   const leave = guard(async () => { if (!editing?.files?.unsaved?.() || await ask('Your new photo or PDF is not saved. Close without saving it?', 'Close without saving')) shut(); });
   $('[data-act=cancel]', f).onclick = leave; dlg.oncancel = e => { e.preventDefault(); leave(); };
@@ -346,6 +352,7 @@ const actions = {
     f.vehicleId.addEventListener('change', () => { const next = usualOf(); if (!f.driver.value || f.driver.value === usual) f.driver.value = next; usual = next; });
     show(); totals(); return f;
   },
+  alltrips() { period = 'all'; lorry = ''; render(); },
   async paid(id) { const t = db.trips.find(x => x.id === id), p = Calc.pending(t); if (await ask(`Mark ${rs(p)} as received for ${short(t.from)} to ${short(t.to)}?`, 'Received')) { await put('trips', { ...t, received: n(t.received) + p }); render(); toast('Balance marked as received'); } },
   async delplaza(id) { if (await ask('Remove this saved toll rate?', 'Remove')) { await drop('plazas', id); render(); } },
   async csv() {
