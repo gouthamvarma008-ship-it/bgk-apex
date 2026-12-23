@@ -46,7 +46,10 @@ const filters = (p = period, w = lorry) => `<div class="filters"><select id="per
 const papersOf = (vid, kind) => db.papers.filter(p => p.vehicleId === vid && p.kind === kind).sort((a, b) => (b.to || b.from || '').localeCompare(a.to || a.from || ''));
 const expiry = (vid, cat) => [...db.expenses.filter(e => e.vehicleId === vid && e.category === cat).map(e => e.validUntil), ...papersOf(vid, cat).map(p => p.to)].filter(Boolean).sort().at(-1);
 const status = d => { if (!d) return '<span class="mute">Date not entered</span>'; const k = daysTo(d); return k < 0 ? `<b class="neg">Expired ${-k} ${k === -1 ? 'day' : 'days'} ago</b>` : k === 0 ? '<b class="neg">Expires today</b>' : `<b class="${k <= 30 ? 'neg' : 'ok'}">${k} ${k === 1 ? 'day' : 'days'} left</b>`; };
-const fileButtons = (col, x) => (x?.files || []).map((f, i) => `<button class="file" data-do="look" data-id="${esc(col + '/' + x.id + '/' + i)}">View${x.files.length > 1 ? ' ' + (i + 1) : ''}</button>`).join('');
+// Papers kept with each trip. A file saved before these kinds existed is a fuel slip.
+const TRIPDOCS = [['loading', 'Loading receipt'], ['unloading', 'Unloading receipt'], ['fuel', 'Fuel slip']];
+const docOf = f => f.doc || 'fuel', tripDocs = (t, k) => (t.files || []).filter(f => docOf(f) === k);
+const fileButtons = (col, x, doc) => (x?.files || []).map((f, i) => [f, i]).filter(([f]) => !doc || docOf(f) === doc).map(([f, i], no, all) => `<button class="file" data-do="look" data-id="${esc(col + '/' + x.id + '/' + i)}">View${all.length > 1 ? ' ' + (no + 1) : ''}</button>`).join('');
 const daysTo = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
 const dueText = d => { const k = daysTo(d); return k < 0 ? `<b class="neg">Expired ${dmy(d)}</b>` : k <= 30 ? `<b class="neg">${dmy(d)}, ${k} days left</b>` : dmy(d); };
 const LENDER = 'Sundaram Finance';
@@ -64,7 +67,8 @@ function tripCard(t) {
   return `<article class="trip"><div class="tinfo"><p class="when">${plate(t.vehicleId)}<span>${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></p><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><p class="facts">${facts.map(x => `<span>${x}</span>`).join('')}</p></div>
 <div class="cash">${money('Load price', n(t.freight))}${p > 0 ? money('Balance', p, 'owed') : p < 0 ? money('Extra received', -p) : '<p class="won"><span>Balance</span><b>Paid</b></p>'}${gain < 0 ? money('Loss', -gain, 'loss') : money('Profit', gain, 'won')}</div>
 <div class="tpeople">${people.map(([k, name, tel]) => `<p><span>${k}</span> ${esc(name)} ${phone(tel)}</p>`).join('')}</div>
-<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button><button data-do="trip" data-id="${id}">Open</button></div></article>`;
+<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? 'Receipts' : 'Add receipts'}</button><button data-do="trip" data-id="${id}">Open</button></div>
+<ul class="rcs">${TRIPDOCS.map(([k, name]) => { const have = tripDocs(t, k).length; return `<li><span>${name}${have > 1 ? 's' : ''}</span>${have ? fileButtons('trips', t, k) : `<button data-do="slip" data-id="${id}|${k}" aria-label="Add ${name.toLowerCase()}">Add</button>`}</li>`; }).join('')}</ul></article>`;
 }
 
 // Lorry papers and fuel slips, shown on the Lorries page.
@@ -75,11 +79,11 @@ function papersPart() {
     if (wide.matches) {
       const cell = (v, k) => { const [p, ...past] = papersOf(v.id, k), to = expiry(v.id, k); return `<td>${to ? `${status(to)}<small>${p?.to === to && p.from ? dmy(p.from) + ' to<br>' : 'Until '}${dmy(to)}</small>` : p ? '<b class="ok">Added</b>' : '<span class="mute">Not added</span>'}<div class="row">${fileButtons('papers', p)}<button data-do="paper" data-id="${esc(p ? p.id : v.id + '|' + k)}" aria-label="${p ? 'Edit' : 'Add'} ${k}, ${esc(vname(v.id))}">${p ? 'Edit' : 'Add'}</button></div>${past.length ? `<details><summary>Older (${past.length})</summary>${past.map(o => `<small>${period(o.from, o.to) || 'No dates'}</small><div class="row">${fileButtons('papers', o)}<button data-do="paper" data-id="${esc(o.id)}">Edit</button></div>`).join('')}</details>` : ''}</td>`; };
       return `<section class="panel"><h3>Papers</h3><table class="grid papers"><thead><tr><th>Lorry</th>${PAPERS.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${vs.map(v => `<tr><td>${plate(v.id)}</td>${PAPERS.map(k => cell(v, k)).join('')}</tr>`).join('')}</tbody></table></section>
-<section class="panel"><h3>Fuel slips</h3>${slips.length ? `<table class="grid"><thead><tr><th>Date</th><th>Lorry</th><th>Trip</th><th class="r">Fuel amount</th><th></th></tr></thead><tbody>${slips.map(t => `<tr><td>${dmy(t.date)}</td><td>${plate(t.vehicleId)}</td><td>${esc(short(t.from))} to ${esc(short(t.to))}</td><td class="r">${rs(n(t.diesel))}</td><td><div class="row end">${fileButtons('trips', t)}<button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add slip'}</button></div></td></tr>`).join('')}</tbody></table>` : '<p class="mute">Add a trip first, then add its fuel slip here.</p>'}</section>`;
+<section class="panel"><h3>Trip receipts</h3>${slips.length ? `<table class="grid"><thead><tr><th>Date</th><th>Lorry</th><th>Trip</th>${TRIPDOCS.map(d => `<th>${d[1]}</th>`).join('')}<th></th></tr></thead><tbody>${slips.map(t => `<tr><td>${dmy(t.date)}</td><td>${plate(t.vehicleId)}</td><td>${esc(short(t.from))} to ${esc(short(t.to))}</td>${TRIPDOCS.map(([k]) => `<td><div class="row">${fileButtons('trips', t, k) || '<span class="mute">Not added</span>'}</div></td>`).join('')}<td class="r"><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add'}</button></td></tr>`).join('')}</tbody></table>` : '<p class="mute">Add a trip first, then add its receipts here.</p>'}</section>`;
     }
     return `<h2 class="sub">Papers</h2><section><h3>National permit dates</h3>${vs.map(v => row(v, 'National permit', plate(v.id))).join('')}</section>
 ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).map(k => row(v, k, k)).join('')}</section>`).join('')}
-<section><h3>Fuel slips</h3>${slips.map(t => `<div class="paper"><div>${esc(short(t.from))} to ${esc(short(t.to))}<small>${dmy(t.date)}, ${esc(vname(t.vehicleId))}, fuel ${rs(n(t.diesel))}</small></div><div class="row">${fileButtons('trips', t)}<button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add slip'}</button></div></div>`).join('') || '<p class="mute">Add a trip first, then add its fuel slip here.</p>'}</section>`;
+<section><h3>Trip receipts</h3>${slips.map(t => `<div class="paper"><div>${esc(short(t.from))} to ${esc(short(t.to))}<small>${dmy(t.date)}, ${esc(vname(t.vehicleId))}<br>${TRIPDOCS.map(([k, name]) => name + ': ' + (tripDocs(t, k).length || 'not added')).join('<br>')}</small></div><div class="row"><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Open' : 'Add'}</button></div></div>`).join('') || '<p class="mute">Add a trip first, then add its receipts here.</p>'}</section>`;
 }
 
 const views = {
@@ -166,28 +170,33 @@ async function smaller(file) { // phone photos are large: keep them readable but
 }
 const fileProblem = e => ({ too_large: 'This file is too big. The limit is 10 MB.', unsupported_type: 'Only photos and PDF files can be added.', quota_or_state: 'File storage is full. Delete some old files.' }[e?.code] || (e?.code ? 'The file did not upload. Check the internet and try again.' : e.message));
 function fileField(f, start) {
-  const box = $('#files', f), kept = (start || []).slice(), added = []; const c = { list: kept.slice(), busy: 0 };
+  const boxes = [...f.querySelectorAll('.files')], kept = (start || []).slice(), added = []; const c = { list: kept.slice(), busy: 0 }, loading = {};
   const wipe = async ids => { const a = await window.claude?.use('assets'); for (const id of ids) try { await a?.delete(id); } catch {} };
   c.undo = () => { c.closed = true; wipe(added); }; c.done = () => wipe([...kept.map(x => x.id), ...added].filter(id => !c.list.some(x => x.id === id))); c.all = () => wipe([...new Set([...kept, ...c.list].map(x => x.id).concat(added))]);
-  const show = () => { box.innerHTML = c.list.map((x, i) => `<div class="row frow"><span>${esc(x.name)}</span><div class="row"><button type="button" data-see="${i}">View</button><button type="button" data-save="${i}">Download</button><button type="button" class="del" data-rm="${i}">Delete</button></div></div>`).join('') + (c.busy ? '<p class="mute">Uploading…</p>' : c.list.some(x => added.includes(x.id)) ? '<p class="keep">Not saved yet. Tap Save to keep this file.</p>' : ''); c.unsaved = () => c.busy > 0 || c.list.some(x => added.includes(x.id));
+  const isIn = (x, doc) => !doc || docOf(x) === doc;
+  const show = () => { for (const box of boxes) { const doc = box.dataset.doc || '', mine = c.list.map((x, i) => [x, i]).filter(([x]) => isIn(x, doc)); $('.flist', box).innerHTML = mine.map(([x, i]) => `<div class="row frow"><span>${esc(x.name)}</span><div class="row"><button type="button" data-see="${i}">View</button><button type="button" data-save="${i}">Download</button><button type="button" class="del" data-rm="${i}">Delete</button></div></div>`).join('') + (loading[doc] ? '<p class="mute">Uploading…</p>' : mine.some(([x]) => added.includes(x.id)) ? '<p class="keep">Not saved yet. Tap Save to keep this file.</p>' : ''); }
+    c.unsaved = () => c.busy > 0 || c.list.some(x => added.includes(x.id));
     // A saved file is deleted at once; a file added just now only leaves this form.
     const cut = async x => { const e = editing, saved = kept.some(k => k.id === x.id); if (!await ask(`Delete ${x.name}? This cannot be undone.`, 'Delete')) return false; if (saved && e?.id) await removeFile(e.col, e.id, x.id); else { added.splice(added.indexOf(x.id) >>> 0, 1); wipe([x.id]); } c.list = c.list.filter(y => y.id !== x.id); show(); toast('File deleted'); return true; };
-    const on = (k, fn) => box.querySelectorAll(`[data-${k}]`).forEach(b => { const x = c.list[+b.dataset[k]]; b.onclick = guard(() => fn(x)); });
+    const on = (k, fn) => f.querySelectorAll('.files [data-' + k + ']').forEach(b => { const x = c.list[+b.dataset[k]]; b.onclick = guard(() => fn(x)); });
     on('see', x => lookAt({ x, name: x.name, cut: () => cut(x) })); on('save', x => download({ x, name: x.name })); on('rm', cut); };
-  $('#pickfile', f).onchange = guard(async e => {
+  for (const box of boxes) $('.pickfile', box).onchange = guard(async e => {
+    const doc = box.dataset.doc || '';
     const files = [...e.target.files]; e.target.value = ''; const a = await window.claude?.use('assets'); if (!a) throw new Error('Files cannot be added with this account.');
-    for (const file of files) { c.busy++; show(); try { const b = await smaller(file), type = b.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : ''); if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type)) throw { code: 'unsupported_type' }; const r = await a.upload(b, { type }); if (c.closed) wipe([r.id]); else { added.push(r.id); c.list = [...c.list, { id: r.id, name: file.name || 'Photo', type }]; } } catch (err) { toast(fileProblem(err)); } finally { c.busy--; show(); } }
+    for (const file of files) { c.busy++; loading[doc] = (loading[doc] || 0) + 1; show(); try { const b = await smaller(file), type = b.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : ''); if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type)) throw { code: 'unsupported_type' }; const r = await a.upload(b, { type }); if (c.closed) wipe([r.id]); else { added.push(r.id); c.list = [...c.list, { id: r.id, name: file.name || 'Photo', type, ...(doc && { doc }) }]; } } catch (err) { toast(fileProblem(err)); } finally { c.busy--; loading[doc]--; show(); } }
   });
   show(); return c;
 }
-const filesHtml = label => `<div class="wide files"><div id="files" aria-live="polite"></div><label class="btn" for="pickfile">${label}</label><input id="pickfile" type="file" accept="image/jpeg,image/png,application/pdf" multiple></div>`;
+const filesHtml = (label, doc = '', title = '') => `<div class="wide files" ${doc ? `data-doc="${doc}"` : ''}>${title ? `<h4>${title}</h4>` : ''}<div class="flist" aria-live="polite"></div><label class="btn" for="pickfile${doc}">${label}</label><input class="pickfile" id="pickfile${doc}" type="file" accept="image/jpeg,image/png,application/pdf" multiple ${title ? `aria-label="Add ${title.toLowerCase()}"` : ''}></div>`;
+const tripFiles = () => `<div class="wide docs3">${TRIPDOCS.map(([k, name]) => filesHtml('Add photo or PDF', k, name)).join('')}</div>`;
 // Shows a saved photo or PDF inside the app.
 // A clear name for a downloaded file, like "GST certificate.pdf" or "Insurance TS00X0000.jpg".
 function fileFor(ref) {
   const [col, id, i] = ref.split('/'), o = db[col].find(x => x.id === id), x = o.files[i], lorry = o.vehicleId ? vname(o.vehicleId) : '';
-  const base = { company: [o.kind], papers: [o.kind, lorry], drivers: [o.name, 'papers'], trips: ['Fuel slip', lorry, o.date], expenses: [o.category, lorry, o.date] }[col] || [x.name.replace(/\.\w+$/, '')];
+  const base = { company: [o.kind], papers: [o.kind, lorry], drivers: [o.name, 'papers'], trips: [TRIPDOCS.find(d => d[0] === docOf(x))[1], lorry, o.date], expenses: [o.category, lorry, o.date] }[col] || [x.name.replace(/\.\w+$/, '')];
+  const same = col === 'trips' ? tripDocs(o, docOf(x)) : o.files;
   const ext = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' }[x.type] || 'jpg';
-  return { x, name: [...base, o.files.length > 1 ? +i + 1 : ''].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-') + '.' + ext };
+  return { x, name: [...base, same.length > 1 ? same.indexOf(x) + 1 : ''].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-') + '.' + ext };
 }
 async function download({ x, name }) {
   let blob; try { const r = await fetch(window.fileUrl ? await window.fileUrl(x.id) : '/_blob/' + encodeURIComponent(x.id)); if (!r.ok) throw 0; blob = await r.blob(); } catch { throw new Error('This file did not download. Check the internet and try again.'); }
@@ -277,10 +286,10 @@ const actions = {
   look(ref) { return lookAt({ ...fileFor(ref), cut: () => askRemove(ref) }); },
   cutfile(ref) { return askRemove(ref); },
   download(ref) { return download(fileFor(ref)); },
-  slip(id) { // just the bill and the fuel amount, without the whole trip form
-    const t = db.trips.find(x => x.id === id); if (!t) return;
-    const f = form('slip', 'trips', t, null, `<h2>Fuel slip</h2><p>${plate(t.vehicleId)} ${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</p><fieldset>${inp(t, 'diesel', 'Total fuel amount for this trip (₹)', 'number')}${filesHtml('Add fuel slip photo or PDF')}</fieldset>${foot(null)}`, 'trip');
-    editing.id = id; editing.files = fileField(f, t.files); return f;
+  slip(ref) { // the receipts and the fuel amount, without the whole trip form
+    const [id, doc] = String(ref).split('|'), t = db.trips.find(x => x.id === id); if (!t) return;
+    const f = form('slip', 'trips', t, null, `<h2>Trip receipts</h2><p>${plate(t.vehicleId)} ${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</p><fieldset>${tripFiles()}${inp(t, 'diesel', 'Total fuel amount for this trip (₹)', 'number')}</fieldset>${foot(null)}`, 'trip');
+    editing.id = id; editing.files = fileField(f, t.files); if (doc) $(`[data-doc=${doc}]`, f)?.scrollIntoView({ block: 'nearest' }); return f;
   },
   paper(id, back) {
     const old = db.papers.find(p => p.id === id), [vid, kind] = old ? [] : String(id || '').split('|');
@@ -327,7 +336,8 @@ const actions = {
 <fieldset><div class="wide spots">${['from', 'to'].map(k => `<div class="pick">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type village, mandal or town"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}${inp(t, 'material', 'Load material')}</div>
 <div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}</fieldset>
 <fieldset><legend>Load price</legend>${inp(t, 'tons', 'How many tons', 'number')}${inp(t, 'tonPrice', 'Price per ton (₹)', 'number')}${inp(t, 'freight', 'Total load price (₹)', 'number', 'required')}${inp(t, 'advance', 'Advance taken (₹)', 'number')}<label>Balance amount (₹)<input id="balance" readonly tabindex="-1"></label>${inp(t, 'received', 'Balance received later (₹)', 'number')}</fieldset>
-<fieldset><legend>Diesel</legend>${inp({ mileage: t.mileage || Calc.MILEAGE }, 'mileage', 'Mileage (km per litre)', 'number')}${inp(t, 'dieselLitres', 'Diesel needed (litres)', 'number')}${inp({ dieselRate: t.dieselRate || lastRate() }, 'dieselRate', 'Diesel price per litre (₹)', 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}<p class="wide mute" id="dieselsum" aria-live="polite"></p>${filesHtml('Add fuel slip')}</fieldset>
+<fieldset><legend>Diesel</legend>${inp({ mileage: t.mileage || Calc.MILEAGE }, 'mileage', 'Mileage (km per litre)', 'number')}${inp(t, 'dieselLitres', 'Diesel needed (litres)', 'number')}${inp({ dieselRate: t.dieselRate || lastRate() }, 'dieselRate', 'Diesel price per litre (₹)', 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}<p class="wide mute" id="dieselsum" aria-live="polite"></p></fieldset>
+<fieldset><legend>Receipts for GST</legend>${tripFiles()}</fieldset>
 <fieldset><legend>Trip expenses</legend>${inp(t, 'transportCommission', 'Transport office commission (₹)', 'number')}${inp(t, 'driverCommission', `Driver commission, ${Calc.DRIVER_PERCENT}% (₹)`, 'number')}${inp(t, 'tollAmount', 'Toll to pay (₹)', 'number')}${inp(t, 'loadingCost', 'Loading amount (₹)', 'number')}${inp(t, 'unloadingCost', 'Unloading amount (₹)', 'number')}${inp(t, 'otherCost', 'Other costs (₹)', 'number')}${inp(t, 'otherNote', 'Other costs are for')}
 <label class="chk wide"><input id="f-commissionCut" type="checkbox" name="commissionCut" ${t.commissionCut ? 'checked' : ''}> Transport office commission is cut from my balance</label></fieldset>
 <fieldset><legend>Distance and tolls</legend>${inp(t, 'km', 'Distance (km)', 'number')}${inp(t, 'tollCount', 'Number of tolls', 'number')}</fieldset>
