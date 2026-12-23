@@ -55,6 +55,19 @@ const emiWhen = (d, short) => { const k = daysTo(d); return k < 0 ? `<b class="n
 const num = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
 
 const wide = matchMedia('(min-width:1000px)'); // computer screens get tables and side-by-side panels
+// One trip: the route drawn as a road with a highway milestone, then the money, then the buttons.
+const region = p => { const a = String(p || '').split(',').map(x => x.trim()).filter(Boolean); return a.slice(Math.max(1, a.length - 2)).join(', '); };
+function tripCard(t) {
+  const p = Calc.pending(t), id = esc(t.id), people = [['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]);
+  const facts = [['Driver', esc(t.driver)], ['Load', [n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.material)].filter(Boolean).join(', ')], ['Tolls', t.tollCount !== '' && t.tollCount != null && t.tollCount + ' for ' + rs(n(t.tollAmount))], ['Diesel', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres'], ...people.map(x => [x[0], esc(x[1]) + ' ' + phone(x[2])])].filter(x => x[1]);
+  const place = (v, c) => `<div class="${c}"><h3>${esc(short(v))}</h3><small>${esc(region(v))}</small></div>`;
+  return `<article class="trip"><div class="thead">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span><span class="pill ${p > 0 ? 'due' : 'paid'}">${p > 0 ? 'Balance due' : 'Fully paid'}</span></div>
+<div class="way">${place(t.from, 'a')}<div class="road">${n(t.km) > 0 ? `<span class="stone"><b>${n(t.km).toLocaleString('en-IN')}</b>km</span>` : ''}</div>${place(t.to, 'z')}</div>
+${facts.length ? `<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+<div class="tfoot"><div class="cash">${num('Load price', rs(n(t.freight)))}${num('Expenses', rs(Calc.tripCost(t)))}${num('Balance', rs(p))}<div class="gain"><span>${Calc.tripProfit(t) < 0 ? 'Loss' : 'Profit'}</span><b>${money(Calc.tripProfit(t))}</b></div></div>
+<div class="tacts">${p > 0 ? `<button data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button><button class="main" data-do="trip" data-id="${id}">Open</button></div></div></article>`;
+}
+
 const views = {
   papers() {
     const vs = lorries(), slips = [...db.trips].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
@@ -71,9 +84,7 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
   },
   trips() {
     const list = pick(db.trips, tripPeriod, tripLorry);
-    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters(tripPeriod, tripLorry)}<div class="trips">${list.map(t => { const p = Calc.pending(t); return `<article class="item trip"><div class="info"><div class="row">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></div><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><div class="mute">${[t.km && t.km + ' km', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres diesel', t.tollCount !== '' && t.tollCount != null && t.tollCount + (n(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)), n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), t.driver && esc(t.driver)].filter(Boolean).join(' · ')}</div></div>
-<div class="nums">${num('Load price', rs(n(t.freight)))}${num('Balance', rs(p))}${num('Profit', money(Calc.tripProfit(t)))}</div><div class="ppl">${[['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]).map(x => `<div>${x[0]}: ${esc(x[1])} ${phone(x[2])}</div>`).join('')}</div>
-<div class="row acts"><button data-do="trip" data-id="${esc(t.id)}">Open</button><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button>${p > 0 ? `<button data-do="paid" data-id="${esc(t.id)}">Balance received</button>` : ''}</div></article>`; }).join('') || '<p class="empty">No trips in this period. Tap Add trip to enter one.</p>'}</div>`;
+    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters(tripPeriod, tripLorry)}<div class="trips">${list.map(tripCard).join('') || '<p class="empty">No trips in this period. Tap Add trip to enter one.</p>'}</div>`;
   },
   profit() {
     const trips = pick(db.trips), exp = pick(db.expenses), s = Calc.summary(trips, exp);
