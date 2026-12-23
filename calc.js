@@ -3,7 +3,7 @@ const n = v => Number(v) || 0;
 const Calc = {
   DRIVER_PERCENT: 6, // driver commission, as a share of the load price
   driverCommission: freight => Math.round(n(freight) * Calc.DRIVER_PERCENT / 100),
-  tripCost: t => n(t.diesel) + n(t.tollAmount) + n(t.transportCommission) + n(t.driverCommission) + n(t.otherCost),
+  tripCost: t => n(t.diesel) + n(t.tollAmount) + n(t.transportCommission) + n(t.driverCommission) + n(t.loadingCost) + n(t.unloadingCost) + n(t.otherCost),
   tripProfit: t => n(t.freight) - Calc.tripCost(t),
   // If the transport office cuts its commission from the payment, that part never reaches us.
   pending: t => n(t.freight) - n(t.advance) - n(t.received) - (t.commissionCut ? n(t.transportCommission) : 0),
@@ -55,6 +55,8 @@ const Calc = {
       'Tolls': sum(trips, t => n(t.tollAmount)),
       'Transport office commission': sum(trips, t => n(t.transportCommission)),
       'Driver commission': sum(trips, t => n(t.driverCommission)),
+      'Loading': sum(trips, t => n(t.loadingCost)),
+      'Unloading': sum(trips, t => n(t.unloadingCost)),
       'Other trip costs': sum(trips, t => n(t.otherCost)),
     };
     for (const e of expenses) parts[e.category] = (parts[e.category] || 0) + n(e.amount);
