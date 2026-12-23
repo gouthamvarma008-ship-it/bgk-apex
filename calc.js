@@ -10,6 +10,27 @@ const Calc = {
     const [y, m, d] = loan.first.split('-').map(Number), t = m - 1 + k - 1, yy = y + Math.floor(t / 12), mm = t % 12;
     return yy + '-' + String(mm + 1).padStart(2, 0) + '-' + String(Math.min(d, new Date(yy, mm + 1, 0).getDate())).padStart(2, 0);
   },
+  monthDays: m => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate(),
+  // A new salary starts this month (or the first working month), so earlier months keep the old one.
+  newRates(rates, rate, first, now) {
+    const last = rates.at(-1); if (last && last.type === rate.type && n(last.pay) === n(rate.pay)) return rates;
+    const from = !rates.length ? first : now > first ? now : first; return [...rates.filter(r => r.from < from), { from, type: rate.type, pay: n(rate.pay) }];
+  },
+  // One driver's month up to today. Monthly pay: cut for absent (whole) and half days. Daily pay: only marked days.
+  driverMonth(d, m, marks, today) {
+    const rate = d.rates.filter(r => r.from <= m).at(-1) || d.rates[0], size = Calc.monthDays(m), c = { P: 0, A: 0, H: 0, blank: 0 };
+    for (let k = 1; k <= size; k++) { const day = m + '-' + String(k).padStart(2, 0); if (day < d.start || day > today || d.end && day > d.end) continue; c[marks[k] || 'blank']++; }
+    const worked = c.P + c.H / 2 + (rate.type === 'day' ? 0 : c.blank);
+    return { ...c, rate, earned: Math.round(rate.type === 'day' ? worked * n(rate.pay) : worked * n(rate.pay) / size) };
+  },
+  // The driver's account for month m, with anything unpaid or overpaid from earlier months.
+  driver(d, m, marksOf, payments, today) {
+    const now = Calc.driverMonth(d, m, marksOf(m), today), paid = (test) => payments.filter(test).reduce((a, e) => a + n(e.amount), 0);
+    let before = -paid(e => e.forMonth < m);
+    for (let x = d.start.slice(0, 7); x < m; x = Calc.emiDue({ first: x + '-01' }, 2).slice(0, 7)) before += Calc.driverMonth(d, x, marksOf(x), today).earned;
+    const advance = paid(e => e.forMonth === m && e.kind === 'advance'), salary = paid(e => e.forMonth === m && e.kind === 'salary');
+    return { ...now, before, advance, salary, due: before + now.earned - advance - salary };
+  },
   // Where a loan stands. A paid EMI is an expense with this loan's id and its EMI number.
   loan(loan, expenses) {
     const paid = expenses.filter(e => e.loanId === loan.id).sort((a, b) => b.emiNo - a.emiNo), done = new Set(paid.map(e => e.emiNo)), months = n(loan.months);
@@ -22,7 +43,8 @@ const Calc = {
     const income = sum(trips, t => n(t.freight));
     const tripCost = sum(trips, Calc.tripCost);
     const emi = sum(expenses.filter(e => e.loanId), e => n(e.amount)); // loan EMIs marked as paid
-    const maintenance = sum(expenses, e => n(e.amount)) - emi;
+    const salary = sum(expenses.filter(e => e.driverId), e => n(e.amount)); // driver advances and salary
+    const maintenance = sum(expenses, e => n(e.amount)) - emi - salary;
     const parts = {
       'Fuel': sum(trips, t => n(t.diesel)),
       'Tolls': sum(trips, t => n(t.tollAmount)),
@@ -31,8 +53,8 @@ const Calc = {
       'Other trip costs': sum(trips, t => n(t.otherCost)),
     };
     for (const e of expenses) parts[e.category] = (parts[e.category] || 0) + n(e.amount);
-    return { trips: trips.length, km: sum(trips, t => n(t.km)), income, tripCost, maintenance, emi,
-      totalCost: tripCost + maintenance + emi, profit: income - tripCost - maintenance - emi, parts };
+    return { trips: trips.length, km: sum(trips, t => n(t.km)), income, tripCost, maintenance, emi, salary,
+      totalCost: tripCost + maintenance + emi + salary, profit: income - tripCost - maintenance - emi - salary, parts };
   },
 };
 if (typeof module !== 'undefined') module.exports = Calc;

@@ -59,6 +59,13 @@ main{max-width:1336px;padding:26px 28px 60px}
 @media(min-width:1000px){.big button{margin:16px 0 0}.big .nums:has(>:nth-child(4)){grid-template-columns:repeat(4,1fr)}.big .nums:has(>:nth-child(4)) b{font-size:24px}}
 @media(min-width:1000px) and (max-width:1249px){nav a{padding-inline:9px;font-size:16px}}
 .loan .nums small b{font:600 15px Barlow,sans-serif}.emis .r{padding-right:34px!important}
+.months{display:flex;align-items:center;gap:14px;margin-bottom:16px}.months b{font:700 21px var(--head);min-width:150px;text-align:center}.months button{font-size:22px;line-height:1;min-width:48px}
+.day{min-height:44px;padding:0;font-weight:700;line-height:1.1}.day small{display:block;font-weight:400;font-size:12px}.P{background:#dcefe4;color:#0b5a3c}.A{background:#fbdcd9;color:#8f1a13}.H{background:#fdf0c2;color:#5b4500}.key{display:inline-block;min-width:24px;text-align:center;border-radius:4px;padding:0 5px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px}.who{border-top:1px solid var(--line);padding:14px 0}.who small,.sal small{display:block;font-size:14px}.panel>.top h3{margin:0}
+@media(max-width:699px){nav{grid-template-columns:repeat(4,auto)}nav a{font-size:15px}}
+@media(min-width:1000px){.att{table-layout:fixed}.att th{text-align:center;padding:0 0 6px}.att th:first-child{text-align:left;width:130px}.att td{padding:4px 1px;border:0}.att td:first-child{vertical-align:middle;font-weight:600;overflow-wrap:anywhere}.day{width:100%;min-height:36px;border-radius:4px;border-color:var(--line);font-size:14px}.day:not(.main):not(:disabled):hover{outline:2px solid var(--green);outline-offset:-2px}.P.day:hover{background:#dcefe4}.A.day:hover{background:#fbdcd9}.H.day:hover{background:#fdf0c2}
+.sal .end{flex-wrap:wrap}.sal button{min-height:38px;padding:5px 11px}.big .nums:has(>:nth-child(5)){grid-template-columns:repeat(5,1fr);gap:14px}.big .nums:has(>:nth-child(5)) b{font-size:21px}}
+@media(min-width:1000px) and (max-width:1249px){header h1{font-size:21px}nav a{padding-inline:7px;font-size:15px}}
 
 #signout{position:absolute;right:16px;top:8px;min-height:36px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80;font-size:15px}#signout:hover{background:var(--dark)}
 header:has(nav[hidden]){padding-bottom:14px}.login{max-width:420px;margin:9vh auto 0;text-align:center}.login p{margin:12px 0 22px}.login button{min-height:52px;font-size:18px;padding-inline:26px}

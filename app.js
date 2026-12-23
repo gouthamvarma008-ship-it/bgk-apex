@@ -2,7 +2,7 @@
 const CATS = ['Service', 'Mechanic', 'Spare parts', 'Engine oil', 'Tyres', 'National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate', 'Lorry loan EMI', 'Other'];
 const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate'];
 const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
-const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans'];
+const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance'];
 const db = Object.fromEntries(COLS.map(c => [c, []]));
 let store = null, loaded = false, period = 'month', lorry = '', towns = [], router = null, roads = null, editing = null;
 const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
@@ -73,16 +73,17 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
     const renew = lorries().filter(v => !lorry || v.id === lorry).flatMap(v => DOCS.map(c => ({ v, c, d: expiry(v.id, c) }))).filter(x => x.d && daysTo(x.d) <= 30).sort((a, b) => a.d.localeCompare(b.d));
     const emis = loans().filter(({ l, s }) => (!lorry || l.vehicleId === lorry) && s.due && daysTo(s.due) <= 10);
     const rows = [...lorries().filter(v => !lorry || v.id === lorry).map(v => v.id), ...(exp.some(e => !e.vehicleId) ? [''] : [])].map(id => ({ id, s: Calc.summary(trips.filter(t => t.vehicleId === id), exp.filter(e => (e.vehicleId || '') === id)) }));
-    return `<div class="top only"><h2>Profit</h2><button data-do="csv">Save for Excel</button></div>${filters()}<section class="big"><div><span>${s.profit < 0 ? 'Net loss' : 'Net profit'}</span><b>${money(s.profit)}</b></div><div class="nums">${num('Load income', rs(s.income))}${num('Trip costs', rs(s.tripCost))}${num('Maintenance', rs(s.maintenance))}${num('Loan EMI', rs(s.emi))}</div></section>
+    return `<div class="top only"><h2>Profit</h2><button data-do="csv">Save for Excel</button></div>${filters()}<section class="big"><div><span>${s.profit < 0 ? 'Net loss' : 'Net profit'}</span><b>${money(s.profit)}</b></div><div class="nums">${num('Load income', rs(s.income))}${num('Trip costs', rs(s.tripCost))}${num('Maintenance', rs(s.maintenance))}${num('Loan EMI', rs(s.emi))}${num('Driver salary', rs(s.salary))}</div></section>
 <div class="cols"><div>${emis.length ? `<section class="panel"><h3>EMI to pay</h3><table>${emis.map(({ l, s }) => `<tr><td>${plate(l.vehicleId)}<small>${esc(l.lender)}, ${rs(n(l.emi))}</small></td><td class="r">${emiWhen(s.due)}</td></tr>`).join('')}</table></section>` : ''}${renew.length ? `<section class="panel"><h3>Renew soon</h3><table>${renew.map(x => `<tr><td>${plate(x.v.id)}<small>${x.c}</small></td><td class="r">${dueText(x.d)}</td></tr>`).join('')}</table></section>` : ''}
 <section class="panel"><h3>Balance to collect: ${rs(due.reduce((a, t) => a + Calc.pending(t), 0))}</h3>${due.length ? `<table>${due.map(t => `<tr><td>${esc(t.partyName || t.transportName || short(t.from) + ' to ' + short(t.to))} ${phone(t.partyPhone || t.transportPhone)}<small>${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</small></td><td class="r">${rs(Calc.pending(t))}</td></tr>`).join('')}</table>` : '<p class="mute">Nothing pending.</p>'}</section></div>
 <section class="panel first"><h3>Lorry by lorry</h3><table><tr><th>Lorry</th><th class="r">Income</th><th class="r">Expenses</th><th class="r">Profit</th></tr>${rows.map(({ id, s }) => `<tr><td>${id ? plate(id) : 'Shared by all'}<small>${id ? s.trips + (s.trips === 1 ? ' trip, ' : ' trips, ') + s.km.toLocaleString('en-IN') + ' km' : ''}</small></td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr>`).join('')}<tfoot><tr><td>Total</td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr></tfoot></table></section>
 <section class="panel"><h3>Where the money went</h3>${parts.map(([k, v]) => `<div class="hb"><div><span>${esc(k)}</span><span class="r">${rs(v)}</span></div><i style="width:${v / max * 100}%"></i></div>`).join('') || '<p class="mute">No expenses in this period.</p>'}</section></div><button class="phone" data-do="csv">Save for Excel</button>`;
   },
   maintenance() {
-    const list = pick(db.expenses).filter(e => !e.loanId);
+    const list = pick(db.expenses).filter(e => !e.loanId && !e.driverId);
     return `<div class="top"><h2>Maintenance</h2><button class="main" data-do="expense">Add expense</button></div>${filters()}${list.length && wide.matches ? `<section class="panel"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Lorry</th><th>Shop or mechanic</th><th>Details</th><th>Valid until</th><th class="r">Amount</th><th></th></tr></thead><tbody>${list.map(e => `<tr><td>${dmy(e.date)}</td><td>${esc(e.category)}</td><td>${plate(e.vehicleId)}</td><td>${esc(e.shop)} ${phone(e.shopPhone)}</td><td>${esc(e.note)}</td><td>${e.validUntil ? dmy(e.validUntil) : ''}</td><td class="r"><b>${rs(n(e.amount))}</b></td><td><div class="row end">${fileButtons('expenses', e)}<button data-do="expense" data-id="${esc(e.id)}">Open</button></div></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6">Total</td><td class="r">${rs(list.reduce((a, e) => a + n(e.amount), 0))}</td><td></td></tr></tfoot></table></section>` : list.length ? `<table>${list.map(e => `<tr><td>${esc(e.category)} ${plate(e.vehicleId)}<small>${[dmy(e.date), esc(e.shop), esc(e.note), e.validUntil && 'Valid until ' + dmy(e.validUntil)].filter(Boolean).join(', ')} ${phone(e.shopPhone)}</small></td><td class="r"><b>${rs(n(e.amount))}</b><br>${fileButtons('expenses', e)} <button data-do="expense" data-id="${esc(e.id)}">Open</button></td></tr>`).join('')}<tfoot><tr><td>Total</td><td class="r">${rs(list.reduce((a, e) => a + n(e.amount), 0))}</td></tr></tfoot></table>` : '<p class="empty">No expenses in this period. Add service, mechanic, spare parts, engine oil, permit, insurance or road tax here.</p>'}`;
   },
+  drivers: () => driversView(),
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -119,7 +120,8 @@ function form(kind, col, item, old, html, what, before = o => o) {
   $('[data-act=cancel]', f).onclick = leave; dlg.oncancel = e => { e.preventDefault(); leave(); };
   const d = $('[data-act=delete]', f);
   if (d) d.onclick = guard(async () => {
-    if (col === 'vehicles' && [...db.trips, ...db.expenses, ...db.papers, ...db.loans].some(x => x.vehicleId === item.id)) throw new Error('This lorry has trips, expenses, papers or a loan, so it cannot be deleted.');
+    if (col === 'vehicles' && [...db.trips, ...db.expenses, ...db.papers, ...db.loans, ...db.drivers].some(x => x.vehicleId === item.id)) throw new Error('This lorry has trips, expenses, papers, a loan or a driver, so it cannot be deleted.');
+    if (col === 'drivers' && (db.expenses.some(e => e.driverId === item.id) || db.attendance.some(a => a.driverId === item.id && Object.keys(a.days).length))) throw new Error('This driver has attendance or payments, so it cannot be deleted. If the driver left, enter the last working day.');
     if (col === 'loans' && db.expenses.some(e => e.loanId === item.id)) throw new Error('This loan has paid EMIs, so it cannot be deleted. Delete those EMIs first.');
     if (await ask(`Delete this ${what}? This cannot be undone.`, 'Delete')) { const fc = editing?.files; await drop(col, item.id); fc?.all(); shut(true); toast('Deleted'); }
   });
@@ -215,7 +217,14 @@ async function describe(p) { // fills in the district of a chosen village, or th
 function mapPoint(q) { const m = q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || q.match(/(?:^|[=\/( ])(-?\d{1,2}\.\d+)\s*(?:,|%2C)\s*(-?\d{2,3}\.\d+)/i);
   const lat = Number(m?.[1]), lon = Number(m?.[2]); return m && lat > 6 && lat < 37.5 && lon > 68 && lon < 97.5 ? { name: 'Google Maps point', mandal: lat.toFixed(5) + ' ' + lon.toFixed(5), district: '', region: '', online: true, point: true, lat, lon } : null; }
 
+async function saveCsv(filename, rows) {
+  const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v) && isNaN(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  const d = await window.claude?.use('downloads'); if (!d) throw new Error('Saving files is not available here.');
+  try { await d.save({ filename, data: '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') }); } catch { toast('File was not saved.'); }
+}
+
 const actions = {
+  ...driverActions,
   look(ref) { const [col, id, i] = ref.split('/'); return lookAt(db[col].find(x => x.id === id).files[i]); },
   slip(id) { // just the bill and the fuel amount, without the whole trip form
     const t = db.trips.find(x => x.id === id); if (!t) return;
@@ -257,7 +266,7 @@ const actions = {
     toast('EMI marked as paid');
   },
   expense(id) {
-    const old = db.expenses.find(e => e.id === id); if (old?.loanId) return actions.emi(id); const e = old || { id: newId(), date: today(), vehicleId: lorry || lorries()[0]?.id, category: 'Service' };
+    const old = db.expenses.find(e => e.id === id); if (old?.loanId) return actions.emi(id); if (old?.driverId) return actions.money(id); const e = old || { id: newId(), date: today(), vehicleId: lorry || lorries()[0]?.id, category: 'Service' };
     const f = form('expense', 'expenses', e, old, `<h2>${old ? 'Edit' : 'Add'} expense</h2><fieldset><label>Type<select id="f-category" name="category">${CATS.filter(c => c !== 'Lorry loan EMI' || c === e.category).map(c => opt(c, c, e.category)).join('')}</select></label>${lorrySel(e.vehicleId, true)}${inp(e, 'amount', 'Amount (₹)', 'number', 'required')}${inp(e, 'date', 'Date', 'date', 'required')}<label id="vu" class="wide">Valid until<input id="f-validUntil" name="validUntil" type="date" value="${esc(e.validUntil)}"></label>${inp(e, 'shop', 'Shop or mechanic')}${inp(e, 'shopPhone', 'Phone', 'tel')}<label class="wide">Details<input id="f-note" name="note" value="${esc(e.note)}" placeholder="Part name, km reading, bill number"></label>${filesHtml('Add bill photo or PDF')}</fieldset>${foot(old)}`, 'expense', o => ({ ...o, validUntil: DOCS.includes(o.category) ? o.validUntil : '' }));
     editing.files = fileField(f, e.files); const t = () => $('#vu', f).hidden = !DOCS.includes(f.category.value); f.category.onchange = t; t(); return f;
   },
@@ -334,12 +343,10 @@ const actions = {
   async paid(id) { const t = db.trips.find(x => x.id === id), p = Calc.pending(t); if (await ask(`Mark ${rs(p)} as received for ${short(t.from)} to ${short(t.to)}?`, 'Received')) { await put('trips', { ...t, received: n(t.received) + p }); render(); toast('Balance marked as received'); } },
   async delplaza(id) { if (await ask('Remove this saved toll rate?', 'Remove')) { await drop('plazas', id); render(); } },
   async csv() {
-    const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v) && isNaN(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
     const s = Calc.summary(pick(db.trips), pick(db.expenses)), rows = [['TRIPS'], ['Load date', 'Unload date', 'Lorry', 'Driver', 'Load location', 'Unload location', 'Km', 'Tolls', 'Material', 'Transport', 'Transport number', 'Party', 'Party number', 'Unload person', 'Unload number', 'Tons', 'Price per ton', 'Load price', 'Advance', 'Balance received', 'Balance pending', 'Fuel', 'Toll amount', 'Commission', 'Driver commission', 'Other costs', 'Total cost', 'Profit'],
       ...pick(db.trips).map(t => [dmy(t.date), dmy(t.unloadDate), vname(t.vehicleId), t.driver, t.from, t.to, t.km, t.tollCount, t.material, t.transportName, t.transportPhone, t.partyName, t.partyPhone, t.unloadName, t.unloadPhone, t.tons, t.tonPrice, t.freight, t.advance, t.received, Calc.pending(t), t.diesel, t.tollAmount, t.transportCommission, t.driverCommission, t.otherCost, Calc.tripCost(t), Calc.tripProfit(t)]),
-      [], ['MAINTENANCE AND LOAN EMI'], ['Date', 'Lorry', 'Type', 'Shop', 'Phone', 'Details', 'Valid until', 'Amount'], ...pick(db.expenses).map(e => [dmy(e.date), vname(e.vehicleId), e.category, e.shop, e.shopPhone, e.note, dmy(e.validUntil), e.amount]), [], ['Total income', s.income], ['Total expenses', s.totalCost], ['Net profit', s.profit]];
-    const d = await window.claude?.use('downloads'); if (!d) throw new Error('Saving files is not available here.');
-    try { await d.save({ filename: `BGK-Apex-${today()}.csv`, data: '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') }); } catch { toast('File was not saved.'); }
+      [], ['MAINTENANCE, LOAN EMI AND DRIVERS'], ['Date', 'Lorry', 'Type', 'Shop', 'Phone', 'Details', 'Valid until', 'Amount'], ...pick(db.expenses).map(e => [dmy(e.date), vname(e.vehicleId), e.category, e.shop, e.shopPhone, e.note, dmy(e.validUntil), e.amount]), [], ['Total income', s.income], ['Total expenses', s.totalCost], ['Net profit', s.profit]];
+    await saveCsv(`BGK-Apex-${today()}.csv`, rows);
   },
 };
 $('#main').addEventListener('click', guard(async e => { const b = e.target.closest('[data-do]'); if (b) await actions[b.dataset.do](b.dataset.id); }));
