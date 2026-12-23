@@ -53,7 +53,7 @@ const Calc = {
     const parts = {
       'Fuel': sum(trips, t => n(t.diesel)),
       'Tolls': sum(trips, t => n(t.tollAmount)),
-      'Transport commission': sum(trips, t => n(t.transportCommission)),
+      'Transport office commission': sum(trips, t => n(t.transportCommission)),
       'Driver commission': sum(trips, t => n(t.driverCommission)),
       'Other trip costs': sum(trips, t => n(t.otherCost)),
     };
