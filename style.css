@@ -70,6 +70,7 @@ main{max-width:1336px;padding:26px 28px 60px}
 .item .mute small{display:block}.sal small,.sal td:nth-child(2){white-space:nowrap}
 .spots{display:grid;gap:12px}.spots>*{min-width:0}@media(min-width:700px){.spots{grid-template-columns:3fr 3fr 2fr}}
 .hid{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:#fdf0c2;border-radius:8px;padding:10px 14px;margin:0 0 16px}
+#tfind{width:100%;max-width:480px;margin-bottom:16px}.tnew{justify-content:space-between;padding:6px 0}[data-find][hidden]{display:none}
 
 #signout{position:absolute;right:16px;top:8px;min-height:36px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80;font-size:15px}#signout:hover{background:var(--dark)}
 header:has(nav[hidden]){padding-bottom:14px}.login{max-width:420px;margin:9vh auto 0;text-align:center}.login p{margin:12px 0 22px}.login button{min-height:52px;font-size:18px;padding-inline:26px}

@@ -2,7 +2,7 @@
 const CATS = ['Service', 'Mechanic', 'Spare parts', 'Engine oil', 'Tyres', 'National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate', 'Lorry loan EMI', 'Other'];
 const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate'];
 const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
-const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance'];
+const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports'];
 const db = Object.fromEntries(COLS.map(c => [c, []]));
 let store = null, loaded = false, period = 'month', lorry = '', towns = [], router = null, roads = null, editing = null;
 const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
@@ -92,6 +92,7 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
     return `<div class="top"><h2>Maintenance</h2><button class="main" data-do="expense">Add expense</button></div>${filters()}${list.length && wide.matches ? `<section class="panel"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Lorry</th><th>Shop or mechanic</th><th>Details</th><th>Valid until</th><th class="r">Amount</th><th></th></tr></thead><tbody>${list.map(e => `<tr><td>${dmy(e.date)}</td><td>${esc(e.category)}</td><td>${plate(e.vehicleId)}</td><td>${esc(e.shop)} ${phone(e.shopPhone)}</td><td>${esc(e.note)}</td><td>${e.validUntil ? dmy(e.validUntil) : ''}</td><td class="r"><b>${rs(n(e.amount))}</b></td><td><div class="row end">${fileButtons('expenses', e)}<button data-do="expense" data-id="${esc(e.id)}">Open</button></div></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6">Total</td><td class="r">${rs(list.reduce((a, e) => a + n(e.amount), 0))}</td><td></td></tr></tfoot></table></section>` : list.length ? `<table>${list.map(e => `<tr><td>${esc(e.category)} ${plate(e.vehicleId)}<small>${[dmy(e.date), esc(e.shop), esc(e.note), e.validUntil && 'Valid until ' + dmy(e.validUntil)].filter(Boolean).join(', ')} ${phone(e.shopPhone)}</small></td><td class="r"><b>${rs(n(e.amount))}</b><br>${fileButtons('expenses', e)} <button data-do="expense" data-id="${esc(e.id)}">Open</button></td></tr>`).join('')}<tfoot><tr><td>Total</td><td class="r">${rs(list.reduce((a, e) => a + n(e.amount), 0))}</td></tr></tfoot></table>` : '<p class="empty">No expenses in this period. Add service, mechanic, spare parts, engine oil, permit, insurance or road tax here.</p>'}`;
   },
   drivers: () => driversView(),
+  transports: () => transportsView(),
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -232,7 +233,7 @@ async function saveCsv(filename, rows) {
 }
 
 const actions = {
-  ...driverActions,
+  ...driverActions, ...transportActions,
   look(ref) { const [col, id, i] = ref.split('/'); return lookAt(db[col].find(x => x.id === id).files[i]); },
   slip(id) { // just the bill and the fuel amount, without the whole trip form
     const t = db.trips.find(x => x.id === id); if (!t) return;
@@ -288,7 +289,7 @@ const actions = {
 <fieldset><legend>Trip expenses</legend>${inp(t, 'transportCommission', 'Transport office commission (₹)', 'number')}${inp(t, 'driverCommission', `Driver commission, ${Calc.DRIVER_PERCENT}% (₹)`, 'number')}${inp(t, 'tollAmount', 'Toll to pay (₹)', 'number')}${inp(t, 'loadingCost', 'Loading amount (₹)', 'number')}${inp(t, 'unloadingCost', 'Unloading amount (₹)', 'number')}${inp(t, 'otherCost', 'Other costs (₹)', 'number')}${inp(t, 'otherNote', 'Other costs are for')}
 <label class="chk wide"><input id="f-commissionCut" type="checkbox" name="commissionCut" ${t.commissionCut ? 'checked' : ''}> Transport office commission is cut from my balance</label></fieldset>
 <fieldset><legend>Distance and tolls</legend>${inp(t, 'km', 'Distance (km)', 'number')}${inp(t, 'tollCount', 'Number of tolls', 'number')}</fieldset>
-<fieldset><legend>Phone numbers</legend>${inp(t, 'transportName', 'Transport name')}${inp(t, 'transportPhone', 'Transport number', 'tel')}${inp(t, 'partyName', 'Party name')}${inp(t, 'partyPhone', 'Party number', 'tel')}${inp(t, 'unloadName', 'Unload person')}${inp(t, 'unloadPhone', 'Unload person number', 'tel')}</fieldset>${foot(old, '<div class="nums" id="totals"></div>')}`, 'trip', async o => {
+<fieldset><legend>Phone numbers</legend>${inp(t, 'transportName', 'Transport name', 'text', 'list="tlist" autocomplete="off"')}${transportOptions()}${inp(t, 'transportPhone', 'Transport number', 'tel')}${inp(t, 'partyName', 'Party name')}${inp(t, 'partyPhone', 'Party number', 'tel')}${inp(t, 'unloadName', 'Unload person')}${inp(t, 'unloadPhone', 'Unload person number', 'tel')}</fieldset>${foot(old, '<div class="nums" id="totals"></div>')}`, 'trip', async o => {
       if (o.unloadDate && o.unloadDate < o.date) throw new Error('Unload date cannot be before the load date.');
       Object.assign(o, { commissionCut: f.commissionCut.checked, tollManual: st.tollManual, fromGeo: st.from, toGeo: st.to, plazas: st.plazas && st.plazas.map(({ edited, ...p }) => p), line: st.line && st.line.flat() });
       for (const p of st.plazas || []) if (p.edited) await put('plazas', { id: findPlaza(p)?.id || newId(), name: p.name, lat: p.lat, lon: p.lon, rate: p.rate });
@@ -365,7 +366,7 @@ const actions = {
     f.addEventListener('input', totals); f.commissionCut.onchange = totals;
     const usualOf = () => db.vehicles.find(v => v.id === f.vehicleId.value)?.driver || ''; let usual = usualOf(); if (!old && !f.driver.value) f.driver.value = usual;
     f.vehicleId.addEventListener('change', () => { const next = usualOf(); if (!f.driver.value || f.driver.value === usual) f.driver.value = next; usual = next; });
-    show(); totals(); return f;
+    transportPicker(f); show(); totals(); return f;
   },
   alltrips() { period = 'all'; lorry = ''; render(); },
   async paid(id) { const t = db.trips.find(x => x.id === id), p = Calc.pending(t); if (await ask(`Mark ${rs(p)} as received for ${short(t.from)} to ${short(t.to)}?`, 'Received')) { await put('trips', { ...t, received: n(t.received) + p }); render(); toast('Balance marked as received'); } },
