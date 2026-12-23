@@ -46,7 +46,7 @@ const filters = (p = period, w = lorry) => `<div class="filters"><select id="per
 const papersOf = (vid, kind) => db.papers.filter(p => p.vehicleId === vid && p.kind === kind).sort((a, b) => (b.to || b.from || '').localeCompare(a.to || a.from || ''));
 const expiry = (vid, cat) => [...db.expenses.filter(e => e.vehicleId === vid && e.category === cat).map(e => e.validUntil), ...papersOf(vid, cat).map(p => p.to)].filter(Boolean).sort().at(-1);
 const status = d => { if (!d) return '<span class="mute">Date not entered</span>'; const k = daysTo(d); return k < 0 ? `<b class="neg">Expired ${-k} ${k === -1 ? 'day' : 'days'} ago</b>` : k === 0 ? '<b class="neg">Expires today</b>' : `<b class="${k <= 30 ? 'neg' : 'ok'}">${k} ${k === 1 ? 'day' : 'days'} left</b>`; };
-const fileButtons = (col, x) => (x?.files || []).map((f, i) => `<button class="file" data-do="look" data-id="${esc(col + '/' + x.id + '/' + i)}">${f.type === 'application/pdf' ? 'PDF' : 'Photo'}${x.files.length > 1 ? ' ' + (i + 1) : ''}</button>`).join('');
+const fileButtons = (col, x) => (x?.files || []).map((f, i) => `<button class="file" data-do="look" data-id="${esc(col + '/' + x.id + '/' + i)}">View${x.files.length > 1 ? ' ' + (i + 1) : ''}</button>`).join('');
 const daysTo = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
 const dueText = d => { const k = daysTo(d); return k < 0 ? `<b class="neg">Expired ${dmy(d)}</b>` : k <= 30 ? `<b class="neg">${dmy(d)}, ${k} days left</b>` : dmy(d); };
 const LENDER = 'Sundaram Finance';
@@ -128,7 +128,7 @@ function render() { if (!loaded) return; $('#main').innerHTML = views[view()]();
 
 const inp = (o, name, label, type = 'text', extra = '') => `<label>${label}<input id="f-${name}" name="${name}" type="${type}" ${type === 'number' ? 'min="0" step="any" inputmode="decimal"' : ''} value="${esc(o[name])}" ${extra}></label>`;
 const lorrySel = (id, all) => `<label>Lorry<select id="f-vehicleId" name="vehicleId" ${all ? '' : 'required'}>${all ? opt('', 'All lorries', id || '') : ''}${lorries().map(v => opt(v.id, v.number || v.name, id)).join('')}</select></label>`;
-const foot = (old, top = '') => `<div class="foot">${top}<div class="row">${old ? '<button type="button" class="del" data-act="delete" style="margin-right:auto">Delete</button>' : ''}<button type="button" data-act="cancel">Cancel</button><button class="main">Save</button></div></div>`;
+const foot = (old, top = '') => `<div class="foot">${top}<div class="row">${old ? '<button type="button" class="del" data-act="delete" style="margin-right:auto">Delete record</button>' : ''}<button type="button" data-act="cancel">Cancel</button><button class="main">Save</button></div></div>`;
 function form(kind, col, item, old, html, what, before = o => o) {
   dlg.innerHTML = `<form>${html}</form>`; const f = $('form', dlg);
   const shut = done => { if (done !== true) editing?.files?.undo(); editing = null; dlg.close(); dlg.innerHTML = ''; render(); };
@@ -149,7 +149,7 @@ function form(kind, col, item, old, html, what, before = o => o) {
     if (col === 'loans' && db.expenses.some(e => e.loanId === item.id)) throw new Error('This loan has paid EMIs, so it cannot be deleted. Delete those EMIs first.');
     if (await ask(`Delete this ${what}? This cannot be undone.`, 'Delete')) { const fc = editing?.files; await drop(col, item.id); fc?.all(); shut(true); toast('Deleted'); }
   });
-  editing = { kind, id: old ? item.id : null, f, extra: () => ({}) };
+  editing = { kind, col, id: old ? item.id : null, f, extra: () => ({}) };
   if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; return f;
 }
 
@@ -169,8 +169,11 @@ function fileField(f, start) {
   const box = $('#files', f), kept = (start || []).slice(), added = []; const c = { list: kept.slice(), busy: 0 };
   const wipe = async ids => { const a = await window.claude?.use('assets'); for (const id of ids) try { await a?.delete(id); } catch {} };
   c.undo = () => { c.closed = true; wipe(added); }; c.done = () => wipe([...kept.map(x => x.id), ...added].filter(id => !c.list.some(x => x.id === id))); c.all = () => wipe([...new Set([...kept, ...c.list].map(x => x.id).concat(added))]);
-  const show = () => { box.innerHTML = c.list.map((x, i) => `<div class="row"><span>${esc(x.name)}</span><button type="button" class="del" data-rm="${i}">Remove</button></div>`).join('') + (c.busy ? '<p class="mute">Uploading…</p>' : c.list.some(x => added.includes(x.id)) ? '<p class="keep">Not saved yet. Tap Save to keep this file.</p>' : ''); c.unsaved = () => c.busy > 0 || c.list.some(x => added.includes(x.id));
-    box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { c.list = c.list.filter((_, i) => i !== +b.dataset.rm); show(); }); };
+  const show = () => { box.innerHTML = c.list.map((x, i) => `<div class="row frow"><span>${esc(x.name)}</span><div class="row"><button type="button" data-see="${i}">View</button><button type="button" data-save="${i}">Download</button><button type="button" class="del" data-rm="${i}">Delete</button></div></div>`).join('') + (c.busy ? '<p class="mute">Uploading…</p>' : c.list.some(x => added.includes(x.id)) ? '<p class="keep">Not saved yet. Tap Save to keep this file.</p>' : ''); c.unsaved = () => c.busy > 0 || c.list.some(x => added.includes(x.id));
+    // A saved file is deleted at once; a file added just now only leaves this form.
+    const cut = async x => { const e = editing, saved = kept.some(k => k.id === x.id); if (!await ask(`Delete ${x.name}? This cannot be undone.`, 'Delete')) return false; if (saved && e?.id) await removeFile(e.col, e.id, x.id); else { added.splice(added.indexOf(x.id) >>> 0, 1); wipe([x.id]); } c.list = c.list.filter(y => y.id !== x.id); show(); toast('File deleted'); return true; };
+    const on = (k, fn) => box.querySelectorAll(`[data-${k}]`).forEach(b => { const x = c.list[+b.dataset[k]]; b.onclick = guard(() => fn(x)); });
+    on('see', x => lookAt({ x, name: x.name, cut: () => cut(x) })); on('save', x => download({ x, name: x.name })); on('rm', cut); };
   $('#pickfile', f).onchange = guard(async e => {
     const files = [...e.target.files]; e.target.value = ''; const a = await window.claude?.use('assets'); if (!a) throw new Error('Files cannot be added with this account.');
     for (const file of files) { c.busy++; show(); try { const b = await smaller(file), type = b.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : ''); if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type)) throw { code: 'unsupported_type' }; const r = await a.upload(b, { type }); if (c.closed) wipe([r.id]); else { added.push(r.id); c.list = [...c.list, { id: r.id, name: file.name || 'Photo', type }]; } } catch (err) { toast(fileProblem(err)); } finally { c.busy--; show(); } }
@@ -192,9 +195,18 @@ async function download({ x, name }) {
   if (apple && navigator.canShare?.({ files: [file] })) try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } // iPhone: Save to Files or Save Image
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Downloading ' + name);
 }
-async function lookAt({ x, name }) {
-  const d = $('#look'); let url = '/_blob/' + encodeURIComponent(x.id); d.innerHTML = `<div class="row bar"><b>${esc(name)}</b><span class="row"><button data-get class="main">Download</button><button data-shut>Close</button></span></div><div id="sheet"><p class="empty">Opening…</p></div>`;
-  $('[data-shut]', d).onclick = () => d.close(); $('[data-get]', d).onclick = guard(() => download({ x, name })); d.showModal(); const s = $('#sheet', d);
+async function removeFile(col, id, fileId) {
+  const o = db[col].find(r => r.id === id); if (!o) throw new Error('This record is no longer there.');
+  await put(col, { ...o, files: (o.files || []).filter(y => y.id !== fileId) });
+  const a = await window.claude?.use('assets'); try { await a?.delete(fileId); } catch {}
+}
+async function askRemove(ref) {
+  const { x, name } = fileFor(ref), [col, id] = ref.split('/'); if (!await ask(`Delete ${name}? This cannot be undone.`, 'Delete')) return false;
+  await removeFile(col, id, x.id); toast('File deleted'); return true;
+}
+async function lookAt({ x, name, cut }) {
+  const d = $('#look'); let url = '/_blob/' + encodeURIComponent(x.id); d.innerHTML = `<div class="row bar"><b>${esc(name)}</b><span class="row"><button data-get class="main">Download</button>${cut ? '<button data-cut class="del">Delete</button>' : ''}<button data-shut>Close</button></span></div><div id="sheet"><p class="empty">Opening…</p></div>`;
+  $('[data-shut]', d).onclick = () => d.close(); $('[data-get]', d).onclick = guard(() => download({ x, name })); if (cut) $('[data-cut]', d).onclick = guard(async () => { if (await cut()) d.close(); }); d.showModal(); const s = $('#sheet', d);
   if (window.fileUrl) try { url = await window.fileUrl(x.id); } catch { s.innerHTML = '<p class="empty">This file did not open. Check the internet and try again.</p>'; return; }
   if (x.type !== 'application/pdf') { const im = new Image(); im.alt = x.name; im.onload = () => s.replaceChildren(im); im.onerror = () => { s.innerHTML = '<p class="empty">This photo did not open. Check the internet and try again.</p>'; }; im.src = url; return; }
   try {
@@ -262,7 +274,8 @@ async function saveCsv(filename, rows) {
 
 const actions = {
   ...driverActions, ...transportActions, ...companyActions,
-  look(ref) { return lookAt(fileFor(ref)); },
+  look(ref) { return lookAt({ ...fileFor(ref), cut: () => askRemove(ref) }); },
+  cutfile(ref) { return askRemove(ref); },
   download(ref) { return download(fileFor(ref)); },
   slip(id) { // just the bill and the fuel amount, without the whole trip form
     const t = db.trips.find(x => x.id === id); if (!t) return;
