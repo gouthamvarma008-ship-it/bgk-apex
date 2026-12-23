@@ -70,19 +70,17 @@ function tripCard(t) {
 <div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Receipts (${t.files.length})` : 'Add receipts'}</button><button data-do="trip" data-id="${id}">Open</button></div></article>`;
 }
 
-// Lorry papers and fuel slips, shown on the Lorries page.
+// Lorry papers, shown on the Lorries page.
 function papersPart() {
-    const vs = lorries(), slips = [...db.trips].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
+    const vs = lorries();
     const period = (from, to) => from && to ? `${dmy(from)} to ${dmy(to)}` : to ? 'Valid until ' + dmy(to) : from ? 'From ' + dmy(from) : '';
     const row = (v, k, name) => { const [p, ...past] = papersOf(v.id, k), to = expiry(v.id, k); return `<div class="paper"><div>${name}<small>${period(p?.to === to || !to ? p?.from : '', to)}</small>${to || k !== 'RC copy' ? status(to) : p ? '' : '<span class="mute">Not added</span>'}</div><div class="row">${fileButtons('papers', p)}<button data-do="paper" data-id="${esc(p ? p.id : v.id + '|' + k)}">${p ? 'Edit' : 'Add'}</button></div>${past.length ? `<details><summary>Older papers (${past.length})</summary>${past.map(o => `<div class="row"><span>${period(o.from, o.to) || 'No dates'}</span>${fileButtons('papers', o)}<button data-do="paper" data-id="${esc(o.id)}">Edit</button></div>`).join('')}</details>` : ''}</div>`; };
     if (wide.matches) {
       const cell = (v, k) => { const [p, ...past] = papersOf(v.id, k), to = expiry(v.id, k); return `<td>${to ? `${status(to)}<small>${p?.to === to && p.from ? dmy(p.from) + ' to<br>' : 'Until '}${dmy(to)}</small>` : p ? '<b class="ok">Added</b>' : '<span class="mute">Not added</span>'}<div class="row">${fileButtons('papers', p)}<button data-do="paper" data-id="${esc(p ? p.id : v.id + '|' + k)}" aria-label="${p ? 'Edit' : 'Add'} ${k}, ${esc(vname(v.id))}">${p ? 'Edit' : 'Add'}</button></div>${past.length ? `<details><summary>Older (${past.length})</summary>${past.map(o => `<small>${period(o.from, o.to) || 'No dates'}</small><div class="row">${fileButtons('papers', o)}<button data-do="paper" data-id="${esc(o.id)}">Edit</button></div>`).join('')}</details>` : ''}</td>`; };
-      return `<section class="panel"><h3>Papers</h3><table class="grid papers"><thead><tr><th>Lorry</th>${PAPERS.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${vs.map(v => `<tr><td>${plate(v.id)}</td>${PAPERS.map(k => cell(v, k)).join('')}</tr>`).join('')}</tbody></table></section>
-<section class="panel"><h3>Trip receipts</h3>${slips.length ? `<table class="grid"><thead><tr><th>Date</th><th>Lorry</th><th>Trip</th>${TRIPDOCS.map(d => `<th>${d[1]}</th>`).join('')}<th></th></tr></thead><tbody>${slips.map(t => `<tr><td>${dmy(t.date)}</td><td>${plate(t.vehicleId)}</td><td>${esc(short(t.from))} to ${esc(short(t.to))}</td>${TRIPDOCS.map(([k]) => `<td><div class="row">${fileButtons('trips', t, k) || '<span class="mute">Not added</span>'}</div></td>`).join('')}<td class="r"><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Edit' : 'Add'}</button></td></tr>`).join('')}</tbody></table>` : '<p class="mute">Add a trip first, then add its receipts here.</p>'}</section>`;
+      return `<section class="panel"><h3>Papers</h3><table class="grid papers"><thead><tr><th>Lorry</th>${PAPERS.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${vs.map(v => `<tr><td>${plate(v.id)}</td>${PAPERS.map(k => cell(v, k)).join('')}</tr>`).join('')}</tbody></table></section>`;
     }
     return `<h2 class="sub">Papers</h2><section><h3>National permit dates</h3>${vs.map(v => row(v, 'National permit', plate(v.id))).join('')}</section>
-${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).map(k => row(v, k, k)).join('')}</section>`).join('')}
-<section><h3>Trip receipts</h3>${slips.map(t => `<div class="paper"><div>${esc(short(t.from))} to ${esc(short(t.to))}<small>${dmy(t.date)}, ${esc(vname(t.vehicleId))}<br>${TRIPDOCS.map(([k, name]) => name + ': ' + (tripDocs(t, k).length || 'not added')).join('<br>')}</small></div><div class="row"><button data-do="slip" data-id="${esc(t.id)}">${t.files?.length ? 'Open' : 'Add'}</button></div></div>`).join('') || '<p class="mute">Add a trip first, then add its receipts here.</p>'}</section>`;
+${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).map(k => row(v, k, k)).join('')}</section>`).join('')}`;
 }
 
 const views = {
@@ -111,6 +109,7 @@ const views = {
   drivers: () => driversView(),
   transports: () => transportsView(),
   company: () => companyView(),
+  receipts: () => receiptsView(),
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -192,16 +191,20 @@ const tripFiles = () => `<div class="wide docs3">${TRIPDOCS.map(([k, name]) => f
 // A clear name for a downloaded file, like "GST certificate.pdf" or "Insurance TS00X0000.jpg".
 function fileFor(ref) {
   const [col, id, i] = ref.split('/'), o = db[col].find(x => x.id === id), x = o.files[i], lorry = o.vehicleId ? vname(o.vehicleId) : '';
-  const base = { company: [o.kind], papers: [o.kind, lorry], drivers: [o.name, 'papers'], trips: [TRIPDOCS.find(d => d[0] === docOf(x))[1], lorry, o.date], expenses: [o.category, lorry, o.date] }[col] || [x.name.replace(/\.\w+$/, '')];
+  const base = { company: [o.kind], papers: [o.kind, lorry], drivers: [o.name, 'papers'], trips: [TRIPDOCS.find(d => d[0] === docOf(x))[1], lorry, o.date, short(o.from) + ' to ' + short(o.to)], expenses: [o.category, lorry, o.date] }[col] || [x.name.replace(/\.\w+$/, '')];
   const same = col === 'trips' ? tripDocs(o, docOf(x)) : o.files;
   const ext = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' }[x.type] || 'jpg';
   return { x, name: [...base, same.length > 1 ? same.indexOf(x) + 1 : ''].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-') + '.' + ext };
 }
+async function fileBlob(x) {
+  try { const r = await fetch(window.fileUrl ? await window.fileUrl(x.id) : '/_blob/' + encodeURIComponent(x.id)); if (!r.ok) throw 0; return await r.blob(); } catch { throw new Error('This file did not download. Check the internet and try again.'); }
+}
+function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Downloading ' + name); }
 async function download({ x, name }) {
-  let blob; try { const r = await fetch(window.fileUrl ? await window.fileUrl(x.id) : '/_blob/' + encodeURIComponent(x.id)); if (!r.ok) throw 0; blob = await r.blob(); } catch { throw new Error('This file did not download. Check the internet and try again.'); }
+  const blob = await fileBlob(x);
   const file = new File([blob], name, { type: x.type }), apple = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
   if (apple && navigator.canShare?.({ files: [file] })) try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } // iPhone: Save to Files or Save Image
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Downloading ' + name);
+  saveBlob(file, name);
 }
 async function removeFile(col, id, fileId) {
   const o = db[col].find(r => r.id === id); if (!o) throw new Error('This record is no longer there.');
@@ -281,7 +284,7 @@ async function saveCsv(filename, rows) {
 }
 
 const actions = {
-  ...driverActions, ...transportActions, ...companyActions,
+  ...driverActions, ...transportActions, ...companyActions, ...receiptActions,
   look(ref) { return lookAt({ ...fileFor(ref), cut: () => askRemove(ref) }); },
   cutfile(ref) { return askRemove(ref); },
   download(ref) { return download(fileFor(ref)); },
@@ -429,7 +432,7 @@ const actions = {
   },
 };
 $('#main').addEventListener('click', guard(async e => { const b = e.target.closest('[data-do]'); if (b) await actions[b.dataset.do](b.dataset.id); }));
-$('#main').addEventListener('change', e => { const v = e.target.value, trips = view() === 'trips'; if (e.target.id === 'period') { if (trips) tripPeriod = v; else period = v; render(); } if (e.target.id === 'lorry') { if (trips) tripLorry = v; else lorry = v; render(); } });
+$('#main').addEventListener('change', e => { const v = e.target.value, trips = view() === 'trips'; if (e.target.id === 'recmonth') { recMonth = v; render(); } if (e.target.id === 'reclorry') { recLorry = v; render(); } if (e.target.id === 'period') { if (trips) tripPeriod = v; else period = v; render(); } if (e.target.id === 'lorry') { if (trips) tripLorry = v; else lorry = v; render(); } });
 $('#main').addEventListener('submit', guard(async e => { e.preventDefault(); await put('settings', { id: 'main', defaultToll: Number($('#deftoll').value) }); toast('Saved'); }));
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 
