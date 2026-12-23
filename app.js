@@ -56,16 +56,18 @@ const num = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
 
 const wide = matchMedia('(min-width:1000px)'); // computer screens get tables and side-by-side panels
 // One trip: the route, the details, the money, then the buttons.
+const ICONS = { Distance: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4', Driver: 'M12 11.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4M4.8 20c.6-3.8 3.4-5.8 7.2-5.8s6.600 2 7.200 5.800', Load: 'M4 8l8-4 8 4v8.500l-8 4-8-4zM4 8l8 4 8-4M12 12v8.500', Tolls: 'M6 20V6h4v14M4 20h8M10 9l10-3M10 12.500l10-3', Diesel: 'M12 3.500s6 6.300 6 10.800a6 6 0 0 1-12 0C6 9.800 12 3.500 12 3.500z', call: 'M6 4h3.500l1.500 4.500-2 1.500a11 11 0 0 0 5 5l1.500-2 4.500 1.500V18a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z' };
+const icon = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k] || ICONS.call}"/></svg>`;
 const region = p => { const a = String(p || '').split(',').map(x => x.trim()).filter(Boolean); return a.slice(Math.max(1, a.length - 2)).join(', '); };
 function tripCard(t) {
   const p = Calc.pending(t), id = esc(t.id), people = [['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]);
   const facts = [['Distance', n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km'], ['Driver', esc(t.driver)], ['Load', [n(t.tons) > 0 && t.tons + ' tons' + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.material)].filter(Boolean).join(', ')], ['Tolls', t.tollCount !== '' && t.tollCount != null && t.tollCount + ' for ' + rs(n(t.tollAmount))], ['Diesel', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres'], ...people.map(x => [x[0], esc(x[1]) + ' ' + phone(x[2])])].filter(x => x[1]);
   const place = (v, c) => `<div class="${c}"><h3>${esc(short(v))}</h3><small>${esc(region(v))}</small></div>`;
-  return `<article class="trip"><div class="thead">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span><span class="pill ${p > 0 ? 'due' : 'paid'}">${p > 0 ? 'Balance due' : 'Fully paid'}</span></div>
+  return `<article class="trip"><div class="tmain"><div class="thead">${plate(t.vehicleId)}<span class="mute">${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span><span class="pill ${p > 0 ? 'due' : 'paid'}">${p > 0 ? 'Balance due' : 'Fully paid'}</span></div>
 <div class="way">${place(t.from, 'a')}<svg class="arrow" viewBox="0 0 40 40" role="img" aria-label="to"><circle cx="20" cy="20" r="20"/><path d="M11 20h17M21 13l7 7-7 7"/></svg>${place(t.to, 'z')}</div>
-${facts.length ? `<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
-<div class="tfoot"><div class="cash">${num('Load price', rs(n(t.freight)))}${num('Expenses', rs(Calc.tripCost(t)))}${num('Balance', rs(p))}<div class="gain"><span>${Calc.tripProfit(t) < 0 ? 'Loss' : 'Profit'}</span><b>${money(Calc.tripProfit(t))}</b></div></div>
-<div class="tacts">${p > 0 ? `<button data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button><button class="main" data-do="trip" data-id="${id}">Open</button></div></div></article>`;
+${facts.length ? `<dl>${facts.map(([k, v]) => `<div>${icon(k)}<dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+<div class="tacts"><button class="main" data-do="trip" data-id="${id}">Open</button><button data-do="slip" data-id="${id}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button>${p > 0 ? `<button data-do="paid" data-id="${id}">Balance received</button>` : ''}</div></div>
+<div class="bill"><div><span>Load price</span><b>${rs(n(t.freight))}</b></div><div><span>Expenses</span><b>${rs(Calc.tripCost(t))}</b></div><div class="gain"><span>${Calc.tripProfit(t) < 0 ? 'Loss' : 'Profit'}</span><b>${money(Calc.tripProfit(t))}</b></div><div class="${p > 0 ? 'owed' : ''}"><span>Balance to collect</span><b>${rs(p)}</b></div></div></article>`;
 }
 
 const views = {
@@ -84,7 +86,8 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
   },
   trips() {
     const list = pick(db.trips, tripPeriod, tripLorry);
-    return `<div class="top"><h2>Trips</h2><button class="main" data-do="trip">Add trip</button></div>${filters(tripPeriod, tripLorry)}<div class="trips">${list.map(tripCard).join('') || '<p class="empty">No trips in this period. Tap Add trip to enter one.</p>'}</div>`;
+    const sum = f => list.reduce((a, t) => a + f(t), 0), km = sum(t => n(t.km)), gain = sum(Calc.tripProfit);
+    return `<section class="hero"><div class="htop"><div><h2>Trips</h2><p>${list.length} ${list.length === 1 ? 'trip' : 'trips'}, ${km.toLocaleString('en-IN')} km</p></div>${filters(tripPeriod, tripLorry)}<button data-do="trip">Add trip</button></div><div class="sums">${num('Load price', rs(sum(t => n(t.freight))))}${num('Expenses', rs(sum(Calc.tripCost)))}${num('Balance to collect', rs(sum(Calc.pending)))}${num(gain < 0 ? 'Loss' : 'Profit', rs(gain))}</div></section><div class="trips">${list.map(tripCard).join('') || '<p class="empty">No trips in this period. Tap Add trip to enter one.</p>'}</div>`;
   },
   profit() {
     const trips = pick(db.trips), exp = pick(db.expenses), s = Calc.summary(trips, exp);
