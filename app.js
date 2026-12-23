@@ -189,7 +189,7 @@ function fileField(f, start) {
   for (const box of boxes) $('.pickfile', box).onchange = guard(async e => {
     const doc = box.dataset.doc || '';
     const files = [...e.target.files]; e.target.value = ''; const a = await window.claude?.use('assets'); if (!a) throw new Error('Files cannot be added with this account.');
-    for (const file of files) { c.busy++; loading[doc] = (loading[doc] || 0) + 1; show(); try { const b = await smaller(file), type = b.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : ''); if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type)) throw { code: 'unsupported_type' }; const r = await a.upload(b, { type }); if (c.closed) wipe([r.id]); else { added.push(r.id); c.list = [...c.list, { id: r.id, name: file.name || 'Photo', type, ...(doc && { doc }) }]; } } catch (err) { toast(fileProblem(err)); } finally { c.busy--; loading[doc]--; show(); } }
+    for (const file of files) { c.busy++; loading[doc] = (loading[doc] || 0) + 1; show(); try { const b = await smaller(file), type = b.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : ''); if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type)) throw { code: 'unsupported_type' }; const r = await a.upload(b, { type }); if (c.closed) wipe([r.id]); else { added.push(r.id); c.list = [...c.list, { id: r.id, name: file.name || 'Photo', type, ...(doc && { doc }) }]; if (type === 'application/pdf') c.read?.(file); } } catch (err) { toast(fileProblem(err)); } finally { c.busy--; loading[doc]--; show(); } }
   });
   show(); return c;
 }
@@ -229,13 +229,36 @@ async function lookAt({ x, name, cut }) {
   if (window.fileUrl) try { url = await window.fileUrl(x.id); } catch { s.innerHTML = '<p class="empty">This file did not open. Check the internet and try again.</p>'; return; }
   if (x.type !== 'application/pdf') { const im = new Image(); im.alt = x.name; im.onload = () => s.replaceChildren(im); im.onerror = () => { s.innerHTML = '<p class="empty">This photo did not open. Check the internet and try again.</p>'; }; im.src = url; return; }
   try {
-    if (!window.pdfjsLib) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = PDFJS + 'pdf.min.js'; t.onload = ok; t.onerror = no; document.head.append(t); });
-    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+    await pdfReady();
     const r = await fetch(url); if (!r.ok) throw new Error('missing'); const pdf = await pdfjsLib.getDocument({ data: await r.arrayBuffer(), isEvalSupported: false }).promise; s.replaceChildren();
     for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) { const p = await pdf.getPage(i), w = Math.min(1600, s.clientWidth * Math.min(devicePixelRatio, 2)), v = p.getViewport({ scale: w / p.getViewport({ scale: 1 }).width }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; s.append(c); await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; }
   } catch { s.innerHTML = `<p class="empty">This PDF did not open here. <a target="_blank" rel="noopener" href="${url}">Open the file</a></p>`; }
 }
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function pdfReady() {
+  if (!window.pdfjsLib) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = PDFJS + 'pdf.min.js'; t.onload = ok; t.onerror = no; document.head.append(t); });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+}
+async function pdfText(file) { // empty for a scanned page: that is only a picture
+  await pdfReady(); const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise; let out = '';
+  for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) out += ' ' + (await (await pdf.getPage(i)).getTextContent()).items.map(x => x.str).join(' ');
+  return out.replace(/\s+/g, ' ');
+}
+// From and Upto as printed on the government's national permit receipt.
+function permitDates(text) {
+  const m = text.match(/\bFrom\b.{0,40}?\bUpto\b.{0,160}?(\d{2})-(\d{2})-(\d{4}) (\d{2})-(\d{2})-(\d{4})/i); if (!m) return null;
+  const from = m[3] + '-' + m[2] + '-' + m[1], to = m[6] + '-' + m[5] + '-' + m[4]; return from < to && !isNaN(new Date(from)) && !isNaN(new Date(to)) ? { from, to } : null;
+}
+async function readPaper(f, kind, vehicleId, file) {
+  const box = $('#readout', f); box.innerHTML = '<p class="mute">Reading the PDF…</p>'; let text = ''; try { text = await pdfText(file); } catch {} if (!box.isConnected) return;
+  const plain = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), all = plain(text), here = $('[name=vehicleId]', f)?.value || vehicleId, has = v => v.number && all.includes(plain(v.number));
+  const other = !has(db.vehicles.find(v => v.id === here) || {}) && lorries().find(has), d = kind === 'National permit' ? permitDates(text) : null; let msg = '';
+  if (d) { const a = f.elements.from, b = f.elements.to, same = a.value === d.from && b.value === d.to, free = !a.value && !b.value; if (free) { a.value = d.from; b.value = d.to; }
+    msg = free || same ? `<p class="ok">Dates read from the PDF: ${dmy(d.from)} to ${dmy(d.to)}. Check them, then tap Save.</p>` : `<p class="keep">The PDF says ${dmy(d.from)} to ${dmy(d.to)}, but you typed other dates. Please check.</p>`; }
+  else if (kind === 'National permit') msg = '<p class="mute">The dates could not be read from this PDF. Please type them.</p>';
+  if (other) msg += `<p class="keep">This paper is for ${esc(vname(other.id))}, not ${esc(vname(here))}.</p><button type="button" id="moveto">Save it under ${esc(vname(other.id))}</button>`;
+  box.innerHTML = msg; if (other) $('#moveto', f).onclick = () => { let i = $('[name=vehicleId]', f); if (!i) { i = document.createElement('input'); i.type = 'hidden'; i.name = 'vehicleId'; f.append(i); } i.value = other.id; $('#forlorry', f).innerHTML = plate(other.id); $('#moveto', f).previousElementSibling.remove(); $('#moveto', f).outerHTML = `<p class="ok">It will be saved under ${esc(vname(other.id))}.</p>`; };
+}
 
 // Draws the route over India's main highways, with numbered toll plazas.
 function drawMap(el, line, plazas) {
@@ -304,12 +327,12 @@ const actions = {
   paper(id, back) {
     const old = db.papers.find(p => p.id === id), [vid, kind] = old ? [] : String(id || '').split('|');
     const p = old || { id: newId(), vehicleId: vid, kind: kind || 'National permit' };
-    const f = form('paper', 'papers', p, old, `<h2>${esc(p.kind)}</h2><div>${plate(p.vehicleId)}</div><fieldset>${inp(p, 'from', 'Start date', 'date')}${inp(p, 'to', 'Valid until', 'date')}${inp(p, 'number', 'Paper number')}${filesHtml('Add photo or PDF')}</fieldset>${old ? '<p><button type="button" id="renew">Add renewed paper</button></p>' : ''}${foot(old)}`, 'paper', o => {
+    const f = form('paper', 'papers', p, old, `<h2>${esc(p.kind)}</h2><div id="forlorry">${plate(p.vehicleId)}</div><fieldset>${inp(p, 'from', 'Start date', 'date')}${inp(p, 'to', 'Valid until', 'date')}${inp(p, 'number', 'Paper number')}${filesHtml('Add photo or PDF')}<div id="readout" class="wide" aria-live="polite"></div></fieldset>${old ? '<p><button type="button" id="renew">Add renewed paper</button></p>' : ''}${foot(old)}`, 'paper', o => {
       if (o.from && o.to && o.to < o.from) throw new Error('Valid until cannot be before the start date.');
       if (!o.from && !o.to && !o.files.length) throw new Error('Add a date or a file first.'); return o;
     });
     if (!old) editing.id = vid + '|' + p.kind;
-    editing.files = fileField(f, back?.files || p.files); if (old) $('#renew', f).onclick = () => { editing.files.undo(); actions.paper(p.vehicleId + '|' + p.kind); };
+    editing.files = fileField(f, back?.files || p.files); editing.files.read = file => readPaper(f, p.kind, p.vehicleId, file); if (old) $('#renew', f).onclick = () => { editing.files.undo(); actions.paper(p.vehicleId + '|' + p.kind); };
     return f;
   },
   vehicle(ref) {
