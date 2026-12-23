@@ -57,26 +57,15 @@ const num = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
 const wide = matchMedia('(min-width:1000px)'); // computer screens get tables and side-by-side panels
 // One trip: the route, the details, the money, then the buttons.
 const region = p => { const a = String(p || '').split(',').map(x => x.trim()).filter(Boolean); return a.slice(Math.max(1, a.length - 2)).join(', '); };
-const pairs = a => a ? a.reduce((r, v, i) => (i % 2 ? r.at(-1).push(v) : r.push([v]), r), []) : null;
-const openTrips = new Set(); // trips whose full details are showing
 function tripCard(t) {
-  const p = Calc.pending(t), id = esc(t.id), gain = Calc.tripProfit(t), cost = Calc.tripCost(t), mapped = t.line?.length > 3;
-  const rows = list => list.filter(x => x[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''), cash = (k, v) => [k, n(v) !== 0 && rs(n(v))];
-  const who = (name, tel) => name || tel ? esc(name) + ' ' + phone(tel) : '', group = (title, body) => body ? `<section><h4>${title}</h4><dl>${body}</dl></section>` : '';
-  const facts = [n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km', esc(t.driver), [n(t.tons) > 0 && t.tons + ' tons', esc(t.material)].filter(Boolean).join(' ')].filter(Boolean);
-  return `<article class="trip${mapped ? ' mapped' : ''}">${mapped ? `<div class="rmap" data-map="${id}"></div>` : ''}<div class="tbody">
-<p class="when">${plate(t.vehicleId)}<span>${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></p>
-<h3>${esc(short(t.from))} <i>to</i> ${esc(short(t.to))}</h3>${facts.length ? `<p class="facts">${facts.map(x => `<span>${x}</span>`).join('')}</p>` : ''}
-<div class="cash"><p class="${gain < 0 ? 'loss' : 'won'}"><b>${rs(Math.abs(gain))}</b><span>${gain < 0 ? 'loss' : 'profit'}</span></p><p><b>${rs(Math.abs(p))}</b><span>${p > 0 ? 'to collect' : p < 0 ? 'extra received' : 'to collect, fully paid'}</span></p></div>
-<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button><button data-do="trip" data-id="${id}">Edit</button></div></div>
-<details data-trip="${id}" ${openTrips.has(t.id) ? 'open' : ''}><summary>Expenses and details</summary><div class="more">${group('Money', rows([['Load price', rs(n(t.freight))], ['Expenses', rs(cost)], cash('Advance taken', t.advance), cash('Balance received', t.received), t.commissionCut ? cash('Cut by transport office', t.transportCommission) : ['']]))}${group('Expenses', rows([cash('Fuel', t.diesel), cash('Driver commission', t.driverCommission), cash('Transport office commission', t.transportCommission), cash('Toll', t.tollAmount), cash('Loading', t.loadingCost), cash('Unloading', t.unloadingCost), cash('Other', t.otherCost)]))}${group('Trip', rows([['Price per ton', n(t.tonPrice) > 0 && rs(n(t.tonPrice))], ['Tolls on the way', t.tollCount !== '' && t.tollCount != null && String(t.tollCount)], ['Diesel needed', n(t.dieselLitres) > 0 && t.dieselLitres + ' litres'], ['Transport', who(t.transportName, t.transportPhone)], ['Party', who(t.partyName, t.partyPhone)], ['Unload person', who(t.unloadName, t.unloadPhone)]]))}</div></details></article>`;
+  const p = Calc.pending(t), id = esc(t.id), gain = Calc.tripProfit(t), money = (k, v, c = '') => `<p class="${c}"><span>${k}</span><b>${rs(v)}</b></p>`;
+  const facts = [n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + (Number(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)), [n(t.tons) > 0 && t.tons + ' tons', esc(t.material)].filter(Boolean).join(' ') + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.driver)].filter(Boolean);
+  const people = [['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]);
+  return `<article class="trip"><div class="tinfo"><p class="when">${plate(t.vehicleId)}<span>${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></p><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><p class="facts">${facts.map(x => `<span>${x}</span>`).join('')}</p></div>
+<div class="cash">${money('Load price', n(t.freight))}${p > 0 ? money('Balance', p, 'owed') : p < 0 ? money('Extra received', -p) : '<p class="won"><span>Balance</span><b>Paid</b></p>'}${gain < 0 ? money('Loss', -gain, 'loss') : money('Profit', gain, 'won')}</div>
+<div class="tpeople">${people.map(([k, name, tel]) => `<p><span>${k}</span> ${esc(name)} ${phone(tel)}</p>`).join('')}</div>
+<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Fuel slips (${t.files.length})` : 'Add fuel slip'}</button><button data-do="trip" data-id="${id}">Open</button></div></article>`;
 }
-// Maps on the trip cards are drawn only when they come near the screen. The route shows at once, the other roads when loaded.
-const drawCard = el => { const t = db.trips.find(x => x.id === el.dataset.map); if (t && el.isConnected) drawMap(el, pairs(t.line), t.plazas, [short(t.from), short(t.to)]); };
-const nearMaps = new IntersectionObserver(list => list.filter(x => x.isIntersecting).forEach(({ target }) => { nearMaps.unobserve(target); drawCard(target); if (!roads) router.then(() => drawCard(target)).catch(() => {}); }), { rootMargin: '300px' });
-const tripMaps = () => { nearMaps.disconnect(); document.querySelectorAll('.rmap').forEach(el => nearMaps.observe(el)); };
-addEventListener('resize', () => { clearTimeout(tripMaps.t); tripMaps.t = setTimeout(tripMaps, 200); });
-document.addEventListener('toggle', e => { const id = e.target.dataset?.trip; if (id) openTrips[e.target.open ? 'add' : 'delete'](id); }, true);
 
 // Lorry papers and fuel slips, shown on the Lorries page.
 function papersPart() {
@@ -135,7 +124,7 @@ ${wide.matches ? '' : papersPart()}<section class="panel"><h3>Toll rates</h3><fo
 };
 wide.addEventListener('change', () => render());
 const view = () => location.hash === '#papers' ? 'lorries' :  views[location.hash.slice(1)] ? location.hash.slice(1) : 'trips';
-function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); if (view() === 'transports') findNow(); else tQuery = ''; if (view() === 'trips') tripMaps(); document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + view())); }
+function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); if (view() === 'transports') findNow(); else tQuery = ''; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + view())); }
 
 const inp = (o, name, label, type = 'text', extra = '') => `<label>${label}<input id="f-${name}" name="${name}" type="${type}" ${type === 'number' ? 'min="0" step="any" inputmode="decimal"' : ''} value="${esc(o[name])}" ${extra}></label>`;
 const lorrySel = (id, all) => `<label>Lorry<select id="f-vehicleId" name="vehicleId" ${all ? '' : 'required'}>${all ? opt('', 'All lorries', id || '') : ''}${lorries().map(v => opt(v.id, v.number || v.name, id)).join('')}</select></label>`;
@@ -218,18 +207,17 @@ async function lookAt({ x, name }) {
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
 // Draws the route over India's main highways, with numbered toll plazas.
-function drawMap(el, line, plazas, names) {
+function drawMap(el, line, plazas) {
   el.hidden = !line?.length; if (el.hidden) return;
   const W = el.clientWidth, H = el.clientHeight || 280, my = la => Math.asinh(Math.tan(la * Math.PI / 180)) * 180 / Math.PI;
   const xs = line.map(p => p[0]), ys = line.map(p => my(p[1])), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const k = Math.min((W - 90) / Math.max(x1 - x0, .05), (H - 90) / Math.max(y1 - y0, .05)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const X = lo => +(W / 2 + (lo - cx) * k).toFixed(1), Y = la => +(H / 2 - (my(la) - cy) * k).toFixed(1), on = (lo, la, m = 0) => { const x = X(lo), y = Y(la); return x > -m && x < W + m && y > -m && y < H + m; };
   let path = ''; if (roads) for (const l of roads.lines(k > 150 ? 2 : 1)) if (l.some(p => on(p[1], p[0], 40))) path += 'M' + l.map(p => X(p[1]) + ' ' + Y(p[0])).join('L');
-  const boxes = [], ends = [[line[0], names ? names[0] : 'Load', '#0b5a3c'], [line.at(-1), names ? names[1] : 'Unload', '#b3261e']]; ends.forEach(([p]) => boxes.push([X(p[0]), Y(p[1])]));
-  if (names) line.forEach((p, i) => i % 4 || boxes.push([X(p[0]), Y(p[1])])); const most = boxes.length + 20;
-  const label = towns.filter(t => (t.city || k > 150) && on(t.lon, t.lat, -20)).sort((a, b) => b.city - a.city).filter(t => { const x = X(t.lon), y = Y(t.lat); if (boxes.some(b => Math.abs(b[0] - x) < 74 && Math.abs(b[1] - y) < 26)) return false; boxes.push([x, y]); return boxes.length < most; }).map(t => `<text x="${X(t.lon)}" y="${Y(t.lat)}">${esc(t.name)}</text>`).join('');
+  const boxes = [], ends = [[line[0], 'Load', '#0b5a3c'], [line.at(-1), 'Unload', '#b3261e']]; ends.forEach(([p]) => boxes.push([X(p[0]), Y(p[1])]));
+  const label = towns.filter(t => (t.city || k > 150) && on(t.lon, t.lat, -20)).sort((a, b) => b.city - a.city).filter(t => { const x = X(t.lon), y = Y(t.lat); if (boxes.some(b => Math.abs(b[0] - x) < 74 && Math.abs(b[1] - y) < 26)) return false; boxes.push([x, y]); return boxes.length < 22; }).map(t => `<text x="${X(t.lon)}" y="${Y(t.lat)}">${esc(t.name)}</text>`).join('');
   const pts = line.map(p => X(p[0]) + ',' + Y(p[1])).join(' ');
-  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Map of the route with toll plazas"><path d="${path}" stroke="#d9cfae" stroke-width="1.6"/>${label}<polyline points="${pts}" stroke="#fff" stroke-width="8"/><polyline points="${pts}" stroke="#257de0" stroke-width="4.5"/>${(plazas || []).map((p, i) => names ? `<circle cx="${X(p.lon)}" cy="${Y(p.lat)}" r="4.5" fill="#f7c61b" stroke="#111" stroke-width="1.2"/>` : `<circle cx="${X(p.lon)}" cy="${Y(p.lat)}" r="9.5" fill="#f7c61b" stroke="#111" stroke-width="1.4"/><text class="t" x="${X(p.lon)}" y="${Y(p.lat) + 4}">${i + 1}</text>`).join('')}${ends.map(([p, t, c]) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="8" fill="${c}" stroke="#fff" stroke-width="3"/><text class="e" x="${X(p[0])}" y="${Y(p[1]) + (names && Y(p[1]) >= Math.max(Y(line[0][1]), Y(line.at(-1)[1])) ? 26 : -13)}">${esc(t)}</text>`).join('')}</svg>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Map of the route with toll plazas"><path d="${path}" stroke="#d9cfae" stroke-width="1.6"/>${label}<polyline points="${pts}" stroke="#fff" stroke-width="8"/><polyline points="${pts}" stroke="#257de0" stroke-width="4.5"/>${(plazas || []).map((p, i) => `<circle cx="${X(p.lon)}" cy="${Y(p.lat)}" r="9.5" fill="#f7c61b" stroke="#111" stroke-width="1.4"/><text class="t" x="${X(p.lon)}" y="${Y(p.lat) + 4}">${i + 1}</text>`).join('')}${ends.map(([p, t, c]) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="8" fill="${c}" stroke="#fff" stroke-width="3"/><text class="e" x="${X(p[0])}" y="${Y(p[1]) - 13}">${t}</text>`).join('')}</svg>`;
 }
 const findPlaza = p => db.plazas.find(k => gap(k.lat, k.lon, p.lat, p.lon) < 1500);
 const OLD = { bangalore: 'Bengaluru', vizag: 'Visakhapatnam', bellary: 'Ballari', tumkur: 'Tumakuru', mysore: 'Mysuru', mangalore: 'Mangaluru', belgaum: 'Belagavi', gulbarga: 'Kalaburagi', bijapur: 'Vijayapura', shimoga: 'Shivamogga', hospet: 'Hosapete', pondicherry: 'Puducherry', trichy: 'Tiruchirappalli', tuticorin: 'Thoothukudi', calicut: 'Kozhikode', cochin: 'Kochi', trivandrum: 'Thiruvananthapuram', baroda: 'Vadodara', calcutta: 'Kolkata', bombay: 'Mumbai', madras: 'Chennai', bhubaneswar: 'Bhubaneshwar', allahabad: 'Prayagraj', aurangabad: 'Chhatrapati Sambhajinagar', rajahmundry: 'Rajamahendravaram', cuddapah: 'Kadapa', delhi: 'New Delhi' };
@@ -336,6 +324,7 @@ const actions = {
       for (const p of st.plazas || []) if (p.edited) await put('plazas', { id: findPlaza(p)?.id || newId(), name: p.name, lat: p.lat, lon: p.lon, rate: p.rate });
       return o;
     });
+    const pairs = a => a ? a.reduce((r, v, i) => (i % 2 ? r.at(-1).push(v) : r.push([v]), r), []) : null;
     const st = back || { from: t.fromGeo || null, to: t.toGeo || null, plazas: t.plazas || null, line: pairs(t.line), tollManual: !!t.tollManual };
     editing.extra = () => ({ st }); editing.files = fileField(f, t.files); const box = $('#route', f);
     const show = () => {
