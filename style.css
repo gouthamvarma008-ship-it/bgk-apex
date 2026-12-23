@@ -93,6 +93,8 @@ header nav a,header nav a.on{border:0;border-radius:9px;padding-block:8px}header
 header{box-shadow:0 1px 0 var(--green)}
 @media(min-width:700px){.trip dl{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
 @media(max-width:699px){.tacts :nth-child(2):last-child{grid-column:1/-1}}
+.sub{margin:30px 0 16px;font-size:26px}
+header nav{align-items:center}
 
 #signout{position:absolute;right:16px;top:8px;min-height:36px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80;font-size:15px}#signout:hover{background:var(--dark)}
 header:has(nav[hidden]){padding-bottom:14px}.login{max-width:420px;margin:9vh auto 0;text-align:center}.login p{margin:12px 0 22px}.login button{min-height:52px;font-size:18px;padding-inline:26px}
