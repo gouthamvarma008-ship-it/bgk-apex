@@ -67,7 +67,7 @@ main{max-width:1336px;padding:26px 28px 60px}
 .nums small{display:block;font:400 13px Barlow,sans-serif;color:var(--mute,#59645f)}
 .item .mute small{display:block}.sal small,.sal td:nth-child(2){white-space:nowrap}
 .spots{display:grid;gap:12px}.spots>*{min-width:0}@media(min-width:700px){.spots{grid-template-columns:3fr 3fr 2fr}}
-#tfind{width:100%;max-width:480px;margin-bottom:16px}.tnew{justify-content:space-between;padding:6px 0}[data-find][hidden]{display:none}
+.tsearch{position:relative;margin-bottom:16px}.tsearch svg{position:absolute;left:16px;top:50%;width:22px;height:22px;transform:translateY(-50%);fill:none;stroke:var(--green);stroke-width:2;stroke-linecap:round;pointer-events:none}#tfind{min-height:54px;padding-left:50px;border-radius:14px;font-size:17px}#tcount{margin:0 0 12px}.tnew small{display:block;font-size:14px}.tnew{justify-content:space-between;padding:6px 0}[data-find][hidden]{display:none}
 .docs dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:10px 0}.docs dt{color:var(--mute)}.docs dd{margin:0}.docs small{display:block;font-size:14px}.docs td{overflow-wrap:anywhere}
 /* Menu */
 header nav a,header nav a.on{border:0;border-radius:9px;padding-block:8px}header nav a.on{background:#ffffff24}header nav a.on{color:#fff}
@@ -98,6 +98,7 @@ header nav{align-items:center}
 /* Company files */
 .cfiles{display:grid;gap:14px}.cfile{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column}.cfile p{margin:0 0 6px;overflow-wrap:anywhere}.cfile p b{font-weight:600}.cfile .row{margin-top:auto;padding-top:12px}.cfile.none{background:#f7faf8;border-style:dashed;border-color:#a9bdb2}
 @media(min-width:700px){.cfiles{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}.cfile{padding:22px;min-height:180px}}
+.cf{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;margin-top:8px}.cf button{min-height:42px;padding:6px 14px}#look .bar .row{flex-wrap:nowrap}
 
 #signout{position:absolute;right:16px;top:8px;min-height:36px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80;font-size:15px}#signout:hover{background:var(--dark)}
 header:has(nav[hidden]){padding-bottom:14px}.login{max-width:420px;margin:9vh auto 0;text-align:center}.login p{margin:12px 0 22px}.login button{min-height:52px;font-size:18px;padding-inline:26px}

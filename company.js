@@ -7,7 +7,8 @@ function companyView() {
   const card = (k, c) => `<article class="cfile${c ? '' : ' none'}"><h3>${esc(k)}</h3>
 <p>${c?.number ? `<b>${esc(c.number)}</b>` : `<span class="mute">${c ? 'Number not entered' : 'Not added yet'}</span>`}</p>
 ${c?.to ? `<p>${status(c.to)} <span class="mute">Valid until ${dmy(c.to)}</span></p>` : ''}${c?.from ? `<p class="mute">From ${dmy(c.from)}</p>` : ''}${c?.note ? `<p class="mute">${esc(c.note)}</p>` : ''}
-<div class="row">${fileButtons('company', c)}<button class="${c ? '' : 'main'}" data-do="company" data-id="${esc(c ? c.id : 'new|' + k)}" aria-label="${c ? 'Edit' : 'Add'} ${esc(k)}">${c ? 'Edit' : 'Add'}</button></div></article>`;
+${(c?.files || []).map((x, i) => { const ref = esc('company/' + c.id + '/' + i), kind = x.type === 'application/pdf' ? 'PDF' : 'Photo'; return `<div class="cf"><span>${kind}${c.files.length > 1 ? ' ' + (i + 1) : ''}</span><button class="file" data-do="look" data-id="${ref}">View</button><button class="file" data-do="download" data-id="${ref}">Download</button></div>`; }).join('')}
+<div class="row"><button class="${c ? '' : 'main'}" data-do="company" data-id="${esc(c ? c.id : 'new|' + k)}" aria-label="${c ? 'Edit' : 'Add'} ${esc(k)}">${c ? c.files?.length ? 'Edit' : 'Add file' : 'Add'}</button></div></article>`;
   return `<div class="top"><h2>Company files</h2><button class="main" data-do="company">Add other file</button></div><div class="cfiles">${COMPANY.map(k => card(k, companyFile(k))).join('')}${others.map(c => card(c.kind, c)).join('')}</div>`;
 }
 

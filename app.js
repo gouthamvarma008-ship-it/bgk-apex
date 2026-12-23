@@ -127,7 +127,7 @@ ${wide.matches ? '' : papersPart()}<section class="panel"><h3>Toll rates</h3><fo
 };
 wide.addEventListener('change', () => render());
 const view = () => location.hash === '#papers' ? 'lorries' :  views[location.hash.slice(1)] ? location.hash.slice(1) : 'trips';
-function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + view())); }
+function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); if (view() === 'transports') findNow(); else tQuery = ''; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + view())); }
 
 const inp = (o, name, label, type = 'text', extra = '') => `<label>${label}<input id="f-${name}" name="${name}" type="${type}" ${type === 'number' ? 'min="0" step="any" inputmode="decimal"' : ''} value="${esc(o[name])}" ${extra}></label>`;
 const lorrySel = (id, all) => `<label>Lorry<select id="f-vehicleId" name="vehicleId" ${all ? '' : 'required'}>${all ? opt('', 'All lorries', id || '') : ''}${lorries().map(v => opt(v.id, v.number || v.name, id)).join('')}</select></label>`;
@@ -182,9 +182,22 @@ function fileField(f, start) {
 }
 const filesHtml = label => `<div class="wide files"><div id="files" aria-live="polite"></div><label class="btn" for="pickfile">${label}</label><input id="pickfile" type="file" accept="image/jpeg,image/png,application/pdf" multiple></div>`;
 // Shows a saved photo or PDF inside the app.
-async function lookAt(x) {
-  const d = $('#look'); let url = '/_blob/' + encodeURIComponent(x.id); d.innerHTML = `<div class="row bar"><b>${esc(x.name)}</b><button data-shut>Close</button></div><div id="sheet"><p class="empty">Opening…</p></div>`;
-  $('[data-shut]', d).onclick = () => d.close(); d.showModal(); const s = $('#sheet', d);
+// A clear name for a downloaded file, like "GST certificate.pdf" or "Insurance TS00X0000.jpg".
+function fileFor(ref) {
+  const [col, id, i] = ref.split('/'), o = db[col].find(x => x.id === id), x = o.files[i], lorry = o.vehicleId ? vname(o.vehicleId) : '';
+  const base = { company: [o.kind], papers: [o.kind, lorry], drivers: [o.name, 'papers'], trips: ['Fuel slip', lorry, o.date], expenses: [o.category, lorry, o.date] }[col] || [x.name.replace(/\.\w+$/, '')];
+  const ext = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' }[x.type] || 'jpg';
+  return { x, name: [...base, o.files.length > 1 ? +i + 1 : ''].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-') + '.' + ext };
+}
+async function download({ x, name }) {
+  let blob; try { const r = await fetch(window.fileUrl ? await window.fileUrl(x.id) : '/_blob/' + encodeURIComponent(x.id)); if (!r.ok) throw 0; blob = await r.blob(); } catch { throw new Error('This file did not download. Check the internet and try again.'); }
+  const file = new File([blob], name, { type: x.type }), apple = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  if (apple && navigator.canShare?.({ files: [file] })) try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } // iPhone: Save to Files or Save Image
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Downloading ' + name);
+}
+async function lookAt({ x, name }) {
+  const d = $('#look'); let url = '/_blob/' + encodeURIComponent(x.id); d.innerHTML = `<div class="row bar"><b>${esc(name)}</b><span class="row"><button data-get class="main">Download</button><button data-shut>Close</button></span></div><div id="sheet"><p class="empty">Opening…</p></div>`;
+  $('[data-shut]', d).onclick = () => d.close(); $('[data-get]', d).onclick = guard(() => download({ x, name })); d.showModal(); const s = $('#sheet', d);
   if (window.fileUrl) try { url = await window.fileUrl(x.id); } catch { s.innerHTML = '<p class="empty">This file did not open. Check the internet and try again.</p>'; return; }
   if (x.type !== 'application/pdf') { const im = new Image(); im.alt = x.name; im.onload = () => s.replaceChildren(im); im.onerror = () => { s.innerHTML = '<p class="empty">This photo did not open. Check the internet and try again.</p>'; }; im.src = url; return; }
   try {
@@ -252,7 +265,8 @@ async function saveCsv(filename, rows) {
 
 const actions = {
   ...driverActions, ...transportActions, ...companyActions,
-  look(ref) { const [col, id, i] = ref.split('/'); return lookAt(db[col].find(x => x.id === id).files[i]); },
+  look(ref) { return lookAt(fileFor(ref)); },
+  download(ref) { return download(fileFor(ref)); },
   slip(id) { // just the bill and the fuel amount, without the whole trip form
     const t = db.trips.find(x => x.id === id); if (!t) return;
     const f = form('slip', 'trips', t, null, `<h2>Fuel slip</h2><p>${plate(t.vehicleId)} ${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</p><fieldset>${inp(t, 'diesel', 'Total fuel amount for this trip (₹)', 'number')}${filesHtml('Add fuel slip photo or PDF')}</fieldset>${foot(null)}`, 'trip');
