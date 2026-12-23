@@ -177,6 +177,30 @@ function search(q) { const out = [];
   return out.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 6).map(x => x[1]);
 }
 
+// Villages with their mandal and district, from the free OpenStreetMap search. Only the typed place is sent out.
+// Where websites are not allowed the built-in town list is used alone.
+const near = (a, b) => Math.hypot(a.lat - b.lat, a.lon - b.lon) < .05;
+const getJson = async url => { const x = await fetch(url, { signal: AbortSignal.timeout(9000) }); if (!x.ok) throw new Error('map'); return x.json(); };
+const stem = w => w.toLowerCase().replace(/[^a-z]/g, '').replace(/(.{3})u$/, '$1');
+async function villages(q) {
+  const alt = q.replace(/^([a-z]{4,}?)u(?=$|[ ,])/i, '$1'), asks = alt === q ? [q] : [q, alt];
+  const got = await Promise.allSettled(asks.map(x => getJson('https://photon.komoot.io/api/?q=' + encodeURIComponent(x) + '&limit=12&lang=en&lat=16.8&lon=79.5&bbox=68,6,97.5,37.5&osm_tag=place')));
+  if (got.every(g => g.status === 'rejected')) throw new Error('map');
+  const first = stem(q.split(/[ ,]/)[0]), rows = got.map(g => g.value?.features || []), out = [];
+  for (let i = 0; i < 12; i++) for (const row of rows) { const f = row[i], p = f?.properties; if (!p?.name || p.countrycode !== 'IN' || p.type === 'state' || !stem(p.name).startsWith(first.slice(0, 3))) continue;
+    const x = { name: p.name, mandal: p.county || '', district: '', region: p.state || '', online: true, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+    if (!out.some(o => o.name === x.name && near(o, x))) out.push(x); }
+  return out.map((x, i) => [stem(x.name) === first ? 0 : stem(x.name).startsWith(first) ? 1 : 2, i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
+const placeText = p => p.online ? [...new Set([p.name, p.mandal, p.district, p.region].filter(Boolean))].join(', ') : p.name + (p.state ? ', ' + p.state : '');
+async function describe(p) { // fills in the district of a chosen village, or the whole name of a map point
+  const a = (await getJson('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=en&lat=' + p.lat + '&lon=' + p.lon)).address || {};
+  if (p.point) { p.name = a.village || a.town || a.city || a.suburb || a.hamlet || p.name; p.mandal = a.county || ''; p.region = a.state || ''; }
+  p.district = (a.state_district || '').replace(/ District$/i, ''); return p;
+}
+function mapPoint(q) { const m = q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || q.match(/(?:^|[=\/( ])(-?\d{1,2}\.\d+)\s*(?:,|%2C)\s*(-?\d{2,3}\.\d+)/i);
+  const lat = Number(m?.[1]), lon = Number(m?.[2]); return m && lat > 6 && lat < 37.5 && lon > 68 && lon < 97.5 ? { name: 'Google Maps point', mandal: lat.toFixed(5) + ' ' + lon.toFixed(5), district: '', region: '', online: true, point: true, lat, lon } : null; }
+
 const actions = {
   look(ref) { const [col, id, i] = ref.split('/'); return lookAt(db[col].find(x => x.id === id).files[i]); },
   slip(id) { // just the bill and the fuel amount, without the whole trip form
@@ -207,7 +231,7 @@ const actions = {
   trip(id, back) {
     const old = db.trips.find(t => t.id === id), t = structuredClone(old || { id: newId(), date: today(), vehicleId: lorry || lorries()[0]?.id, plazas: null });
     const f = form('trip', 'trips', t, old, `<h2>${old ? 'Edit' : 'Add'} trip</h2>
-<fieldset>${['from', 'to'].map(k => `<div class="pick wide">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type a town, then choose it"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}
+<fieldset>${['from', 'to'].map(k => `<div class="pick wide">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type village, mandal or town"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}
 <div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}</fieldset>
 <fieldset><legend>Load price</legend>${inp(t, 'freight', 'Total load price (₹)', 'number', 'required')}${inp(t, 'advance', 'Advance taken (₹)', 'number')}<label>Balance amount (₹)<input id="balance" readonly tabindex="-1"></label>${inp(t, 'received', 'Balance received later (₹)', 'number')}</fieldset>
 <fieldset><legend>Trip expenses</legend>${inp(t, 'transportCommission', 'Commission (₹)', 'number')}${inp(t, 'driverCommission', 'Driver commission (₹)', 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}${filesHtml('Add fuel slip')}${inp(t, 'tollAmount', 'Toll to pay (₹)', 'number')}${inp(t, 'otherCost', 'Other costs (₹)', 'number')}${inp(t, 'otherNote', 'Other costs are for')}
@@ -244,12 +268,26 @@ const actions = {
       } catch { box.innerHTML = '<span class="neg">Could not work out this road. Type the distance and tolls below.</span>'; }
     };
     for (const k of ['from', 'to']) {
-      const i = f.elements[k], opts = $(`[data-k=${k}]`, f);
+      const i = f.elements[k], opts = $(`[data-k=${k}]`, f); let wait;
       i.oninput = () => {
         if (st[k]) { st[k] = st.line = st.plazas = null; f.km.value = f.tollCount.value = f.tollAmount.value = ''; st.tollManual = false; show(); }
         const q = i.value.trim(); opts.hidden = q.length < 2; if (opts.hidden) return;
-        const list = places(q); opts.innerHTML = list.map((p, x) => `<button type="button" data-x="${x}">${esc(p.name)}${p.state ? `, <span class="mute">${esc(p.state)}</span>` : ''}</button>`).join('') || '<button type="button" disabled>No town found. Try the nearest bigger town.</button>';
-        opts.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { const p = list[b.dataset.x]; i.value = p.name + (p.state ? ', ' + p.state : ''); st[k] = { lat: p.lat, lon: p.lon }; opts.hidden = true; i.blur(); calc(); });
+        const draw = (list, note) => {
+          opts.innerHTML = list.map((p, x) => { const t = placeText(p), rest = t.slice(p.name.length); return `<button type="button" data-x="${x}">${esc(p.name)}<span class="mute">${esc(rest)}</span></button>`; }).join('') + (note ? `<button type="button" disabled>${note}</button>` : '');
+          opts.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
+            const p = list[b.dataset.x], spot = { lat: p.lat, lon: p.lon }; clearTimeout(wait); i.value = placeText(p); st[k] = spot; opts.hidden = true; i.blur(); calc();
+            if (p.online && !p.district) { const was = i.value; try { await describe(p); if (st[k] === spot && i.value === was) i.value = placeText(p); } catch {} }
+          });
+        };
+        clearTimeout(wait); const point = mapPoint(q); if (point) return draw([point]);
+        if (/^https?:|goo\.gl/i.test(q)) return draw([], 'This link has no location inside. In Google Maps, hold your finger on the place, copy the numbers (like 17.2001, 80.5473) and paste them here.');
+        const own = places(q); draw(own.filter(o => o.city), 'Searching villages…');
+        wait = setTimeout(async () => {
+          let more = [], bad = false; try { more = await villages(q); } catch { bad = true; } if (i.value.trim() !== q || st[k]) return;
+          const rest = own.filter(o => { const same = more.find(m => stem(m.name) === stem(o.name) && near(m, o)); if (same) same.district = (o.state || '').split(', ').slice(0, -1).join(', '); return !same; });
+          const big = rest.filter(o => o.city), small = rest.filter(o => !o.city), list = [...big, ...more.slice(0, 10), ...small].slice(0, 12);
+          draw(list, bad ? (list.length ? '' : 'No town found. Check the internet, or try the nearest bigger town.') : list.length ? '' : 'Not found. Try another spelling, or paste the numbers from Google Maps (hold your finger on the place to see them).');
+        }, 400);
       };
       i.closest('.pick').addEventListener('focusout', () => setTimeout(() => { if (!i.closest('.pick')?.contains(document.activeElement)) opts.hidden = true; }, 250));
     }
