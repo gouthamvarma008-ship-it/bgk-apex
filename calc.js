@@ -1,6 +1,8 @@
 // Money rules, shared by the screens and the tests.
 const n = v => Number(v) || 0;
 const Calc = {
+  DRIVER_PERCENT: 6, // driver commission, as a share of the load price
+  driverCommission: freight => Math.round(n(freight) * Calc.DRIVER_PERCENT / 100),
   tripCost: t => n(t.diesel) + n(t.tollAmount) + n(t.transportCommission) + n(t.driverCommission) + n(t.otherCost),
   tripProfit: t => n(t.freight) - Calc.tripCost(t),
   // If the transport office cuts its commission from the payment, that part never reaches us.

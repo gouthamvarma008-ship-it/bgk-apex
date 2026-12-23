@@ -276,7 +276,7 @@ const actions = {
 <fieldset>${['from', 'to'].map(k => `<div class="pick wide">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type village, mandal or town"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}
 <div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}</fieldset>
 <fieldset><legend>Load price</legend>${inp(t, 'tons', 'How many tons', 'number')}${inp(t, 'tonPrice', 'Price per ton (₹)', 'number')}${inp(t, 'freight', 'Total load price (₹)', 'number', 'required')}${inp(t, 'advance', 'Advance taken (₹)', 'number')}<label>Balance amount (₹)<input id="balance" readonly tabindex="-1"></label>${inp(t, 'received', 'Balance received later (₹)', 'number')}</fieldset>
-<fieldset><legend>Trip expenses</legend>${inp(t, 'transportCommission', 'Commission (₹)', 'number')}${inp(t, 'driverCommission', 'Driver commission (₹)', 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}${filesHtml('Add fuel slip')}${inp(t, 'tollAmount', 'Toll to pay (₹)', 'number')}${inp(t, 'otherCost', 'Other costs (₹)', 'number')}${inp(t, 'otherNote', 'Other costs are for')}
+<fieldset><legend>Trip expenses</legend>${inp(t, 'transportCommission', 'Commission (₹)', 'number')}${inp(t, 'driverCommission', `Driver commission, ${Calc.DRIVER_PERCENT}% (₹)`, 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}${filesHtml('Add fuel slip')}${inp(t, 'tollAmount', 'Toll to pay (₹)', 'number')}${inp(t, 'otherCost', 'Other costs (₹)', 'number')}${inp(t, 'otherNote', 'Other costs are for')}
 <label class="chk wide"><input id="f-commissionCut" type="checkbox" name="commissionCut" ${t.commissionCut ? 'checked' : ''}> Commission is cut from my balance</label></fieldset>
 <fieldset><legend>Distance and tolls</legend>${inp(t, 'km', 'Distance (km)', 'number')}${inp(t, 'tollCount', 'Number of tolls', 'number')}</fieldset>
 <fieldset><legend>Phone numbers</legend>${inp(t, 'transportName', 'Transport name')}${inp(t, 'transportPhone', 'Transport number', 'tel')}${inp(t, 'partyName', 'Party name')}${inp(t, 'partyPhone', 'Party number', 'tel')}${inp(t, 'unloadName', 'Unload person')}${inp(t, 'unloadPhone', 'Unload person number', 'tel')}${inp(t, 'material', 'Load material')}</fieldset>${foot(old, '<div class="nums" id="totals"></div>')}`, 'trip', async o => {
@@ -335,6 +335,12 @@ const actions = {
     }
     for (const k of ['tons', 'tonPrice']) f.elements[k].addEventListener('input', () => { const a = n(f.tons.value) * n(f.tonPrice.value); if (a > 0) f.freight.value = Math.round(a); }); // the total can still be typed by hand
     f.tollAmount.addEventListener('input', () => { st.tollManual = true; });
+    // Driver commission follows the load price until another amount is typed. Clearing the box makes it automatic again.
+    let autoCommission = !old || n(t.driverCommission) > 0 && n(t.driverCommission) === Calc.driverCommission(t.freight);
+    f.addEventListener('input', e => {
+      if (e.target === f.driverCommission) autoCommission = f.driverCommission.value === '';
+      else if (autoCommission && [f.tons, f.tonPrice, f.freight].includes(e.target)) f.driverCommission.value = Calc.driverCommission(f.freight.value) || '';
+    });
     f.addEventListener('input', totals); f.commissionCut.onchange = totals;
     const usualOf = () => db.vehicles.find(v => v.id === f.vehicleId.value)?.driver || ''; let usual = usualOf(); if (!old && !f.driver.value) f.driver.value = usual;
     f.vehicleId.addEventListener('change', () => { const next = usualOf(); if (!f.driver.value || f.driver.value === usual) f.driver.value = next; usual = next; });
