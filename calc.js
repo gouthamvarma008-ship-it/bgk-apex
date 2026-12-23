@@ -18,12 +18,15 @@ const Calc = {
     const last = rates.at(-1); if (last && last.type === rate.type && n(last.pay) === n(rate.pay)) return rates;
     const from = !rates.length ? first : now > first ? now : first; return [...rates.filter(r => r.from < from), { from, type: rate.type, pay: n(rate.pay) }];
   },
-  // One driver's month up to today. Monthly pay: cut for absent (whole) and half days. Daily pay: only marked days.
+  // One driver's month up to today, from the attendance sheet. Days not marked are not paid.
+  // Monthly pay is for 30 days whatever the month's length: one day is pay / 30, and each absent day takes one day off.
   driverMonth(d, m, marks, today) {
     const rate = d.rates.filter(r => r.from <= m).at(-1) || d.rates[0], size = Calc.monthDays(m), c = { P: 0, A: 0, H: 0, blank: 0 };
     for (let k = 1; k <= size; k++) { const day = m + '-' + String(k).padStart(2, 0); if (day < d.start || day > today || d.end && day > d.end) continue; c[marks[k] || 'blank']++; }
-    const worked = c.P + c.H / 2 + (rate.type === 'day' ? 0 : c.blank);
-    return { ...c, rate, earned: Math.round(rate.type === 'day' ? worked * n(rate.pay) : worked * n(rate.pay) / size) };
+    const worked = c.P + c.H / 2, passed = c.P + c.A + c.H + c.blank, perDay = rate.type === 'day' ? n(rate.pay) : n(rate.pay) / 30;
+    const base = passed === size ? 30 : Math.min(passed, 30); // a full month counts as 30 days
+    const paidDays = rate.type === 'day' || !worked ? worked : Math.max(0, base - (passed - worked));
+    return { ...c, rate, perDay, paidDays, earned: Math.round(paidDays * perDay) };
   },
   // The driver's account for month m, with anything unpaid or overpaid from earlier months.
   driver(d, m, marksOf, payments, today) {
