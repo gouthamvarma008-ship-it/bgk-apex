@@ -10,7 +10,7 @@ function card(title, text, button, click) {
   nav.hidden = true; main.innerHTML = '<section class="login"><h2></h2><p></p><button class="main"></button><p class="neg" role="alert"></p></section>';
   main.querySelector('h2').textContent = title; main.querySelector('p').textContent = text;
   const b = main.querySelector('button'), msg = main.querySelector('.neg'); b.textContent = button || ''; b.hidden = !button;
-  b.onclick = async () => { msg.textContent = ''; b.disabled = true; try { await click(); } catch (e) { msg.textContent = signInProblem(e); } finally { b.disabled = false; } };
+  b.onclick = async () => { msg.textContent = ''; b.disabled = true; try { await click(); } catch (e) { msg.textContent = signInProblem(e); main.querySelector('p').textContent = text; } finally { b.disabled = false; } };
 }
 const signInProblem = e => ({ 'auth/popup-closed-by-user': 'The Google window was closed. Try again.', 'auth/cancelled-popup-request': 'Try again.', 'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this page, then try again.', 'auth/network-request-failed': 'No internet. Try again.' }[e?.code] || 'Sign-in did not work. Try again. (' + (e?.code || 'error') + ')');
 
@@ -24,14 +24,14 @@ const signInProblem = e => ({ 'auth/popup-closed-by-user': 'The Google window wa
   out.onclick = async () => { await A.signOut(auth); location.reload(); };
   let opened = false;
   A.onAuthStateChanged(auth, async user => {
-    if (!user) { if (opened) return location.reload(); out.hidden = true; return card('Sign in', 'Use your own Gmail account to open your lorry records.', 'Sign in with Google', () => A.signInWithPopup(auth, google)); }
+    if (!user) { if (opened) return location.reload(); out.hidden = true; document.title = 'SIGN IN HERE - BGK Apex'; return card('Sign in', 'Use your own Gmail account to open your lorry records.', 'Sign in with Google', () => { main.querySelector('p').textContent = 'A small Google window is open. Choose your Gmail there. If you cannot see it, look behind this window.'; return A.signInWithPopup(auth, google); }); }
     if (opened) return; out.hidden = false; main.innerHTML = '<p class="empty">Opening your records…</p>';
     try { await inTime(S.getDocFromServer(S.doc(store, 'settings', 'main'))); }
     catch (e) {
       if (e.code === 'permission-denied') return card('Not allowed', user.email + ' cannot open these records. Sign in with the owner\'s Gmail account.', 'Use another account', async () => { await A.signOut(auth); });
       return card('No connection', 'Your records could not open. Check the internet.', 'Try again', () => location.reload());
     }
-    opened = true; nav.hidden = false; connect(S, store);
+    opened = true; document.title = 'BGK Apex Logistics'; nav.hidden = false; connect(S, store);
     for (const src of ['calc.js', 'router.js', 'app.js']) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.body.append(t); });
   });
 })();
