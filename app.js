@@ -2,7 +2,7 @@
 const CATS = ['Service', 'Mechanic', 'Spare parts', 'Engine oil', 'Tyres', 'National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate', 'Lorry loan EMI', 'Other'];
 const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate'];
 const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
-const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports'];
+const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports', 'company'];
 const db = Object.fromEntries(COLS.map(c => [c, []]));
 let store = null, loaded = false, period = 'month', lorry = '', tripPeriod = 'all', tripLorry = '', towns = [], router = null, roads = null, editing = null;
 const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
@@ -99,7 +99,7 @@ const views = {
     const emis = loans().filter(({ l, s }) => (!lorry || l.vehicleId === lorry) && s.due && daysTo(s.due) <= 10);
     const rows = [...lorries().filter(v => !lorry || v.id === lorry).map(v => v.id), ...(exp.some(e => !e.vehicleId) ? [''] : [])].map(id => ({ id, s: Calc.summary(trips.filter(t => t.vehicleId === id), exp.filter(e => (e.vehicleId || '') === id)) }));
     return `<div class="top only"><h2>Profit</h2><button data-do="csv">Save for Excel</button></div>${filters()}<section class="big"><div><span>${s.profit < 0 ? 'Net loss' : 'Net profit'}</span><b>${money(s.profit)}</b></div><div class="nums">${num('Load income', rs(s.income))}${num('Trip costs', rs(s.tripCost))}${num('Maintenance', rs(s.maintenance))}${num('Loan EMI', rs(s.emi))}${num('Driver salary', rs(s.salary))}</div></section>
-<div class="cols"><div>${emis.length ? `<section class="panel"><h3>EMI to pay</h3><table>${emis.map(({ l, s }) => `<tr><td>${plate(l.vehicleId)}<small>${esc(l.lender)}, ${rs(n(l.emi))}</small></td><td class="r">${emiWhen(s.due)}</td></tr>`).join('')}</table></section>` : ''}${renew.length ? `<section class="panel"><h3>Renew soon</h3><table>${renew.map(x => `<tr><td>${plate(x.v.id)}<small>${x.c}</small></td><td class="r">${dueText(x.d)}</td></tr>`).join('')}</table></section>` : ''}${licencePanel()}
+<div class="cols"><div>${emis.length ? `<section class="panel"><h3>EMI to pay</h3><table>${emis.map(({ l, s }) => `<tr><td>${plate(l.vehicleId)}<small>${esc(l.lender)}, ${rs(n(l.emi))}</small></td><td class="r">${emiWhen(s.due)}</td></tr>`).join('')}</table></section>` : ''}${renew.length ? `<section class="panel"><h3>Renew soon</h3><table>${renew.map(x => `<tr><td>${plate(x.v.id)}<small>${x.c}</small></td><td class="r">${dueText(x.d)}</td></tr>`).join('')}</table></section>` : ''}${licencePanel()}${companyPanel()}
 <section class="panel"><h3>Balance to collect: ${rs(due.reduce((a, t) => a + Calc.pending(t), 0))}</h3>${due.length ? `<table>${due.map(t => `<tr><td>${esc(t.partyName || t.transportName || short(t.from) + ' to ' + short(t.to))} ${phone(t.partyPhone || t.transportPhone)}<small>${esc(short(t.from))} to ${esc(short(t.to))}, ${dmy(t.date)}</small></td><td class="r">${rs(Calc.pending(t))}</td></tr>`).join('')}</table>` : '<p class="mute">Nothing pending.</p>'}</section></div>
 <section class="panel first"><h3>Lorry by lorry</h3><table><tr><th>Lorry</th><th class="r">Income</th><th class="r">Expenses</th><th class="r">Profit</th></tr>${rows.map(({ id, s }) => `<tr><td>${id ? plate(id) : 'Shared by all'}<small>${id ? s.trips + (s.trips === 1 ? ' trip, ' : ' trips, ') + s.km.toLocaleString('en-IN') + ' km' : ''}</small></td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr>`).join('')}<tfoot><tr><td>Total</td><td class="r">${rs(s.income)}</td><td class="r">${rs(s.totalCost)}</td><td class="r">${money(s.profit)}</td></tr></tfoot></table></section>
 <section class="panel"><h3>Where the money went</h3>${parts.map(([k, v]) => `<div class="hb"><div><span>${esc(k)}</span><span class="r">${rs(v)}</span></div><i style="width:${v / max * 100}%"></i></div>`).join('') || '<p class="mute">No expenses in this period.</p>'}</section></div><button class="phone" data-do="csv">Save for Excel</button>`;
@@ -110,6 +110,7 @@ const views = {
   },
   drivers: () => driversView(),
   transports: () => transportsView(),
+  company: () => companyView(),
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -250,7 +251,7 @@ async function saveCsv(filename, rows) {
 }
 
 const actions = {
-  ...driverActions, ...transportActions,
+  ...driverActions, ...transportActions, ...companyActions,
   look(ref) { const [col, id, i] = ref.split('/'); return lookAt(db[col].find(x => x.id === id).files[i]); },
   slip(id) { // just the bill and the fuel amount, without the whole trip form
     const t = db.trips.find(x => x.id === id); if (!t) return;
