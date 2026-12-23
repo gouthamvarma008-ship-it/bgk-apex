@@ -3,6 +3,9 @@ const n = v => Number(v) || 0;
 const Calc = {
   DRIVER_PERCENT: 6, // driver commission, as a share of the load price
   driverCommission: freight => Math.round(n(freight) * Calc.DRIVER_PERCENT / 100),
+  MILEAGE: 3, DIESEL_RATE: 103, // km for each litre, and rupees for each litre, until the user types others
+  litres: (km, mileage) => n(km) > 0 && n(mileage) > 0 ? Math.round(n(km) / n(mileage) * 10) / 10 : 0,
+  dieselCost: (litres, rate) => Math.round(n(litres) * n(rate)),
   tripCost: t => n(t.diesel) + n(t.tollAmount) + n(t.transportCommission) + n(t.driverCommission) + n(t.loadingCost) + n(t.unloadingCost) + n(t.otherCost),
   tripProfit: t => n(t.freight) - Calc.tripCost(t),
   // If the transport office cuts its commission from the payment, that part never reaches us.
