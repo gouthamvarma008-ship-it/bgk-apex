@@ -41,8 +41,8 @@ ${wide.matches ? `<table class="grid"><thead><tr><th>Driver</th><th>Driving lice
 function driversView() {
   const m = sheetMonth, list = sheetDrivers().map(d => ({ d, a: account(d, m) })), sum = f => list.reduce((t, x) => t + f(x), 0), size = Calc.monthDays(m), now = today();
   const paid = db.expenses.filter(e => e.driverId && e.forMonth === m).sort((a, b) => b.date.localeCompare(a.date));
-  const head = `<div class="top"><h2>Drivers</h2><button class="main" data-do="driver">Add driver</button></div>`;
-  if (!db.drivers.length) return head + '<p class="empty">No drivers yet. Tap Add driver to enter a name, lorry and salary.</p>';
+  const head = pageTop('Drivers', db.drivers.length ? `${db.drivers.length} ${db.drivers.length === 1 ? 'driver' : 'drivers'}` : 'Attendance, advances and salary', '', '<button class="main" data-do="driver">Add driver</button>');
+  if (!db.drivers.length) return head + blank('drivers', 'No drivers yet', 'Enter a name, lorry and salary to start the attendance sheet.', 'driver', 'Add driver');
   const cell = (d, k) => { const day = m + '-' + String(k).padStart(2, 0), v = marksOf(d.id, m)[k] || '', off = day > now || day < d.start || d.end && day > d.end; return `<button class="day ${v}" ${off ? 'disabled' : ''} data-do="mark" data-id="${esc(d.id + '|' + k)}" aria-label="${esc(d.name)}, ${dmy(day)}, ${MARK[v] || 'not marked'}">${wide.matches ? v || (off ? '' : '·') : `<small>${k}</small>${v || '&nbsp;'}`}</button>`; };
   const days = Array.from({ length: size }, (_, i) => i + 1), count = a => `${a.P} present, ${a.A} absent${a.H ? `, ${a.H} half` : ''}${a.blank ? `<small class="neg">${a.blank} not marked, not paid</small>` : ''}`;
   const rate = a => rs(a.rate.pay) + (a.rate.type === 'day' ? ' a day' : ` a month<small>${rs(a.perDay)} a day</small>`);

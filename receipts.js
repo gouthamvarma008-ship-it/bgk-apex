@@ -12,7 +12,7 @@ function receiptsView() {
   return `<section class="ttop"><div class="htop"><div><h2>Receipts</h2><p>${files} ${files === 1 ? 'receipt' : 'receipts'}${missing ? `, ${missing} not added` : ''}</p></div>
 <div class="filters"><select id="recmonth" aria-label="Month">${opt('all', 'All months', recMonth)}${months.map(m => opt(m, monthName(m), recMonth)).join('')}</select><select id="reclorry" aria-label="Lorry">${opt('', 'All lorries', recLorry)}${lorries().map(v => opt(v.id, v.number || v.name, recLorry)).join('')}</select></div>
 ${files ? '<button class="main" data-do="recall">Download all</button>' : ''}</div></section>
-${list.length ? `<ul class="rlist">${list.map(t => `<li><div class="rtrip"><p class="when">${plate(t.vehicleId)}<span>${dmy(t.date)}</span></p><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3></div>${TRIPDOCS.map(d => cell(t, d)).join('')}</li>`).join('')}</ul>` : `<p class="empty">${db.trips.length ? 'No trips for this month and lorry.' : 'No trips yet. Add a trip first, then add its receipts.'}</p>`}`;
+${list.length ? `<ul class="rlist">${list.map(t => `<li><div class="rtrip"><p class="when">${plate(t.vehicleId)}<span>${dmy(t.date)}</span></p><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3></div>${TRIPDOCS.map(d => cell(t, d)).join('')}</li>`).join('')}</ul>` : blank('receipts', db.trips.length ? 'No trips for this month and lorry' : 'No receipts yet', db.trips.length ? 'Choose another month or lorry above.' : 'Add a trip first. Then add its loading receipt, unloading receipt and fuel slips.', db.trips.length ? '' : 'trip', 'Add trip')}`;
 }
 
 // A plain ZIP file (no compression: photos and PDFs are already small), so all receipts come in one download.

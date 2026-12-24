@@ -7,7 +7,7 @@ const fail = (code, message) => Object.assign(new Error(message || code), { code
 const inTime = (p, ms = 25000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(fail('unavailable')), ms))]);
 
 function card(title, text, button, click) {
-  nav.hidden = true; main.innerHTML = '<section class="login"><h2></h2><p></p><button class="main"></button><p class="neg" role="alert"></p></section>';
+  nav.hidden = true; main.innerHTML = '<section class="login"><div class="lbrand"><span class="mark">BGK</span> Apex Logistics</div><h2></h2><p></p><button class="main"></button><p class="neg" role="alert"></p></section>';
   main.querySelector('h2').textContent = title; main.querySelector('p').textContent = text;
   const b = main.querySelector('button'), msg = main.querySelector('.neg'); b.textContent = button || ''; b.hidden = !button;
   b.onclick = async () => { msg.textContent = ''; b.disabled = true; try { await click(); } catch (e) { msg.textContent = signInProblem(e); main.querySelector('p').textContent = text; } finally { b.disabled = false; } };
@@ -32,7 +32,7 @@ const signInProblem = e => ({ 'auth/popup-closed-by-user': 'The Google window wa
       return card('No connection', 'Your records could not open. Check the internet.', 'Try again', () => location.reload());
     }
     opened = true; document.title = 'BGK Apex Logistics'; nav.hidden = false; connect(S, store);
-    for (const src of ['calc.js', 'router.js', 'drivers.js', 'transports.js', 'company.js', 'receipts.js', 'app.js']) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.body.append(t); });
+    for (const src of ['calc.js', 'router.js', 'drivers.js', 'transports.js', 'company.js', 'receipts.js', 'app.js']) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = src + '?v=9e07896f'; t.onload = ok; t.onerror = no; document.body.append(t); });
   });
 })();
 
