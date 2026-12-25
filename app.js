@@ -372,6 +372,13 @@ function nearCode(code, p) { // the short code's point nearest to a town
 }
 const mapLink = q => q.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl|g\.co|maps\.google\.[a-z.]+|(?:www\.)?google\.[a-z.]+\/maps|maps\.apple\.com|maps\.apple)[^\s"'<>]*/i)?.[0];
 
+// Short links hide the point. This helper (maplink/Code.gs, in the owner's Google account) opens Google Maps links only and sends back the point.
+const LINK_HELPER = 'https://script.google.com/macros/s/AKfycbyvgEQi1T7C_K35Ru1Llbi5QkUvylPyrrGBs6Bf1XnHb-OI4ObsudA9Z93g-nIfO9kX/exec';
+async function openShort(link) {
+  const r = await fetch(LINK_HELPER + '?u=' + encodeURIComponent(link), { signal: AbortSignal.timeout(20000) }), p = await r.json();
+  return Number.isFinite(p.lat) && Number.isFinite(p.lon) && inIndia(p.lat, p.lon) ? pinAt(p.lat, p.lon) : { name: String(p.name || '') };
+}
+
 async function saveCsv(filename, rows) {
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v) && isNaN(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const d = await window.claude?.use('downloads'); if (!d) throw new Error('Saving files is not available here.');
@@ -478,7 +485,7 @@ const actions = {
     };
     const fill = () => { if (st.plazas && !st.tollManual) { f.tollAmount.value = st.plazas.reduce((a, p) => a + n(p.rate), 0); f.tollCount.value = st.plazas.filter(p => n(p.rate) > 0).length; } totals(); };
     const calc = async () => {
-      if (!st.from || !st.to) return; box.textContent = 'Finding the road, distance and tolls…'; const { from, to } = st;
+      if (!st.from || !st.to) return pins(); box.textContent = 'Finding the road, distance and tolls…'; const { from, to } = st;
       try {
         const find = await router; await new Promise(r => setTimeout(r, 30)); if (from !== st.from || to !== st.to || !f.isConnected) return;
         const r = find(from, to); if (!r) throw new Error('none');
@@ -507,7 +514,12 @@ const actions = {
           draw([], 'Finding ' + esc(town) + '…');
           wait = setTimeout(async () => { let more = []; try { more = await villages(town); } catch {} if (i.value.trim() !== q || st[k]) return; const seen = [...more, ...places(town)].filter((p, x, a) => a.findIndex(o => near(o, p)) === x).slice(0, 8); draw(seen.map(p => { const [lat, lon] = nearCode(code, p); return { ...pinAt(lat, lon), name: p.name, mandal: p.mandal || p.state || '', region: p.region || '' }; }), seen.length ? '' : 'Town not found. Try another spelling.'); }, 400); return;
         }
-        if (link || /^https?:/i.test(q)) { draw([], 'This short link does not show the exact point.'); opts.innerHTML = `<div class="linkhelp"><b>One more step for this link</b><p>The exact point is hidden inside it.</p>${link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(link)}">Open the link</a>` : ''}<p><b>On the phone:</b> hold your finger on the red pin. Copy the numbers, like 17.2001, 80.5473.</p><p><b>On the computer:</b> copy the long address at the top of the map page.</p><p>Then paste it in this box.</p></div>`; return; }
+        if (link || /^https?:/i.test(q)) {
+          const byHand = name => { opts.innerHTML = `<div class="linkhelp"><b>One more step for this link</b><p>${name ? 'It is for <b>' + esc(name) + '</b>, but Google hides the exact point of a named place.' : 'The exact point is hidden inside it.'}</p>${link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(link)}">Open the link</a>` : ''}<p><b>On the phone:</b> hold your finger on the red pin. Copy the numbers, like 17.2001, 80.5473.</p><p><b>On the computer:</b> copy the long address at the top of the map page.</p><p>Then paste it in this box.</p></div>`; };
+          if (!link || /apple/i.test(link)) return byHand();
+          const take = draw([], 'Opening the link to find the exact point…');
+          wait = setTimeout(async () => { let p = null; try { p = await openShort(link.replace(/^http:/i, 'https:')); } catch {} if (i.value.trim() !== q || st[k] || !f.isConnected) return; p?.point ? take(p) : byHand(p?.name); }, 300); return;
+        }
         const own = places(q); draw(own.filter(o => o.city), 'Searching villages…');
         wait = setTimeout(async () => {
           let more = [], bad = false; try { more = await villages(q); } catch { bad = true; } if (i.value.trim() !== q || st[k]) return;
