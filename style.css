@@ -214,3 +214,11 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 @container(min-width:860px){.tmore{grid-template-columns:repeat(3,1fr);gap:44px}}
 @media(prefers-reduced-motion:reduce){.fold svg{transition:none}}
 
+/* Live location */
+.gps{display:block;width:100%;height:calc(100dvh - 210px);min-height:480px;border:0;border-radius:18px;background:#fff;box-shadow:0 14px 34px -24px #0b3a2799}
+.golink{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--green);color:#fff;font-weight:600;text-decoration:none}
+.gpsnote{margin-top:12px;font-size:15px;color:#52645a}
+@media(max-width:699px){.gps{height:calc(100dvh - 250px);min-height:420px}}
+@media(max-width:999px){#nav.open{grid-template-columns:repeat(30,1fr)}#nav.open>*{grid-column:span 6}#nav.open>a.x{grid-column:span 10}}
+@media(max-width:699px){.ctop h2{font-size:30px}}
+

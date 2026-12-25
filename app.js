@@ -149,6 +149,7 @@ const views = {
   transports: () => transportsView(),
   company: () => companyView(),
   receipts: () => receiptsView(),
+  live: () => pageTop('Live location', 'Your lorries on BlackBuck GPS', '', `<a class="golink" href="${GPS}" target="_blank" rel="noopener noreferrer">Open in new tab</a>`) + `<iframe class="gps" src="${GPS}" title="BlackBuck live location of your lorries" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe><p class="gpsnote">This is BlackBuck's own page. Sign in with the username and password BlackBuck gave you for sharing GPS. Your BGK app does not see or save that password.</p>`,
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -173,9 +174,10 @@ function lorryPhotos(v) {
 function showPics() {
   document.querySelectorAll('#main img[data-pic]').forEach(async im => { try { im.src = window.fileUrl ? await window.fileUrl(im.dataset.pic) : '/_blob/' + encodeURIComponent(im.dataset.pic); } catch { im.parentElement.textContent = 'View'; } });
 }
-function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); showPics(); if (view() === 'trips') findRuns(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
+const GPS = 'https://sharegps.blackbuck.com/'; // BlackBuck's own sharing page; it asks for its own login
+function render() { if (!loaded) return; if (view() === 'live' && $('#main .gps')) return showNav(); /* keep the map as it is when a record changes */ $('#main').innerHTML = views[view()](); showPics(); if (view() === 'trips') findRuns(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
 const menu = $('#nav'), more = $('#more');
-function showNav(open = false) { if (!more) return; // on a phone the bottom menu has four pages, and More opens the other five
+function showNav(open = false) { if (!more) return; // on a phone the bottom menu has four pages, and More opens the others
   document.querySelectorAll('#nav a').forEach(a => { const on = a.hash === '#' + view(); a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   menu.classList.toggle('open', open); more.setAttribute('aria-expanded', open); more.classList.toggle('on', open || !!$('#nav a.x.on'));
 }
