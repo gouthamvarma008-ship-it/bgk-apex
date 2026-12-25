@@ -215,10 +215,7 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 @media(prefers-reduced-motion:reduce){.fold svg{transition:none}}
 
 /* Live location */
-.gps{display:block;width:100%;height:calc(100dvh - 210px);min-height:680px;border:0;border-radius:18px;background:#fff;box-shadow:0 14px 34px -24px #0b3a2799}
 .golink{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--green);color:#fff;font-weight:600;text-decoration:none}
-.gpsnote{margin:0 0 14px;font-size:15px;color:#52645a}
-@media(max-width:699px){.gps{min-height:600px}}
 @media(max-width:999px){#nav.open{grid-template-columns:repeat(30,1fr)}#nav.open>*{grid-column:span 6}#nav.open>a.x{grid-column:span 10}}
 @media(max-width:699px){.ctop h2{font-size:30px}}
 
@@ -232,5 +229,5 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .bbl li,.bbsum>div{display:flex;justify-content:space-between;gap:14px;padding:6px 0}.bbl{padding-left:12px;border-left:3px solid #dfe8e2}.bbl b{font-weight:500}
 .bbsum{background:#eef4f0;border-radius:14px;padding:8px 16px;margin:14px 0}.bbsum:empty{display:none}
 @media(max-width:699px){.two{grid-column:1/-1;width:100%}.two button{flex:1}.bbrows li{grid-template-columns:minmax(0,1fr) auto}.bbrows select{grid-column:1/-1}}
-.gps+.gpsnote{margin-top:12px}
+.blank .golink{margin-top:18px}
 
