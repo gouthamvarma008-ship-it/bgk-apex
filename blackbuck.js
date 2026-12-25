@@ -15,6 +15,8 @@ function readGps(text) {
   return out;
 }
 const gpsDoc = id => db.gps.find(x => x.id === id), gpsLorry = name => { const m = gpsDoc('names')?.map?.[name]; return lorries().find(v => v.id === m) || lorries().find(v => plainNo(v.number) === name); };
+// A long road's name makes Google drop its pin far away, so the map is asked for the town and PIN code after it.
+const townOf = place => { const p = String(place).split(',').map(x => x.trim()).filter(x => x && !/ Division$/i.test(x)), i = p.findLastIndex(x => /\b(road|rd|highway|expressway|bypass|marg)\b/i.test(x)), rest = p.slice(i + 1); return (rest.length >= 3 ? rest : p).join(', '); };
 let gpsPick = '', gpsHtml = '';
 function gpsNow() {
   const now = gpsDoc('now'), list = now?.list || [];
@@ -26,7 +28,7 @@ function gpsNow() {
 <p class="gfacts">${[x.speed && esc(x.speed), x.today && esc(x.today) + ' today', load && `Load: ${esc(short(load.from))} to ${esc(short(load.to))}`].filter(Boolean).map(s => `<span>${s}</span>`).join('')}</p><p class="gseen">Seen ${esc(x.seen)}${v && plainNo(v.number) !== x.name ? `. BlackBuck calls it ${esc(x.name)}` : ''}</p>
 ${plainNo(v?.number) === x.name ? '' : `<label>Which lorry is this GPS in?<select data-gps="${esc(x.name)}">${opt('', 'Choose', v?.id || '')}${lorries().map(l => opt(l.id, l.number, v?.id)).join('')}</select></label>`}<button data-do="gpsmap" data-id="${esc(x.name)}" aria-pressed="${x === sel}">Show on map</button></article>`;
   };
-  return `<p class="gpsnote gpsup">From BlackBuck, ${at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} on ${dmy(new Date(now.at - at.getTimezoneOffset() * 6e4).toISOString().slice(0, 10))}. For newer places, click <b>Send to BGK</b> on the BlackBuck GPS page again.</p><div class="glive"><div class="gcards">${list.map(card).join('')}</div><iframe class="gmap" title="Map near ${esc(sel.place)}" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/maps?q=${encodeURIComponent(sel.place)}&z=11&output=embed"></iframe></div>`;
+  return `<p class="gpsnote gpsup">From BlackBuck, ${at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} on ${dmy(new Date(now.at - at.getTimezoneOffset() * 6e4).toISOString().slice(0, 10))}. For newer places, click <b>Send to BGK</b> on the BlackBuck GPS page again. The map shows the nearest town, not the exact spot.</p><div class="glive"><div class="gcards">${list.map(card).join('')}</div><iframe class="gmap" title="Map near ${esc(townOf(sel.place))}" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/maps?q=${encodeURIComponent(townOf(sel.place))}&z=11&output=embed"></iframe></div>`;
 }
 const liveView = () => pageTop('Live location', 'Your lorries on BlackBuck', '', `<a class="golink" href="https://blackbuck.com/boss/gps" target="_blank" rel="noopener noreferrer">Open BlackBuck</a>`) + `<div id="gpsnow">${gpsHtml = gpsNow()}</div>
 <section class="panel gsteps"><h3>How to update from BlackBuck</h3><p>Do this on the computer. Your phone then shows the same places and tolls.</p><ol><li><b>Only once:</b> press <b>Ctrl + Shift + B</b> to see the bookmarks bar in Chrome. Drag this button up to it: <a class="bbmark" href="${esc(bbMark())}">Send to BGK</a></li><li>Click <b>Open BlackBuck</b> and sign in with your mobile number and OTP.</li><li><b>For places:</b> open <b>GPS</b> there, then click <b>Send to BGK</b> in the bookmarks bar.</li><li><b>For tolls:</b> open <b>FASTag</b>, click the lorry number, then click <b>Send to BGK</b>. Check the tolls and save.</li></ol></section>
