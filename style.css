@@ -203,3 +203,14 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .pin{margin:6px 0 0;color:var(--green);font-size:15px}.pin a{white-space:nowrap}.linkhelp{padding:14px 16px}.linkhelp p{margin:8px 0}.linkhelp .btn{text-decoration:none}
 .spots{align-items:start}
 
+/* Down arrows: the whole title area opens and closes the details */
+.rhead{position:relative;padding-right:76px}.rhead .cash{margin-right:-48px}
+.tname{display:flex;align-items:center;gap:12px;margin:6px 0}.trip .tname h3{margin:0}.fold{flex:none;width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:var(--soft);color:var(--green)}.rhead .fold{position:absolute;right:20px;top:20px;background:#fff}
+.rhead,.tinfo{cursor:pointer}
+.fold svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}.fold[aria-expanded=true] svg{transform:rotate(180deg)}
+.rhead:hover{background:#eaf3ec}
+.tmore{grid-column:1/-1;border-top:1px solid var(--line);padding-top:18px;display:grid;gap:24px}.tmore[hidden],.rbody[hidden]{display:none}
+.tmore h4{margin:0 0 6px;font-size:17px}.trip .tmore dl{display:block;margin:0}.tmore dl div{display:flex;justify-content:space-between;gap:18px;padding:6px 0}.tmore dt{color:var(--mute);flex:none;max-width:60%}.tmore dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.tmore .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:10px;font-weight:700}.tmore .tot dt{color:var(--ink)}
+@container(min-width:860px){.tmore{grid-template-columns:repeat(3,1fr);gap:44px}}
+@media(prefers-reduced-motion:reduce){.fold svg{transition:none}}
+
