@@ -238,4 +238,5 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .tloads{padding:4px 18px 0}.tline{grid-template-columns:32px minmax(0,1fr) 40px;gap:2px 12px}.tline>div{grid-column:2;grid-row:1}.tline>.gain{grid-column:2;grid-row:2;text-align:left}.tline>.gain span{display:inline;margin-right:6px;font-size:16px}.tline>.gain{font-size:17px}.tline>.fold{grid-column:3;grid-row:1}.tline>i{align-self:start}
 .tmore{padding:18px}.tloads .tmore{margin:0 0 12px;padding:18px 16px}.tbtns button{flex:1 1 40%}.tbtns .main{flex-basis:100%}.tfoot{padding:12px 18px 20px}.tfoot button{width:100%}}
 @media(min-width:700px) and (max-width:999px){.htop:has(>.filters){grid-template-columns:1fr auto}.htop:has(>.filters)>div:first-child{grid-column:1/-1}.ttop .htop>.filters{grid-column:1;grid-row:2}}
+.gpsnote.gpsup{margin:0 0 16px;font-size:16px}
 
