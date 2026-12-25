@@ -149,7 +149,7 @@ const views = {
   transports: () => transportsView(),
   company: () => companyView(),
   receipts: () => receiptsView(),
-  live: () => pageTop('Live location', 'Your lorries on BlackBuck') + `<div class="empty blank">${ic('live')}<h3>See your lorries on BlackBuck</h3><p>BlackBuck opens in a new tab. Sign in there with your mobile number and OTP if it asks. Click <b>GPS</b> at the top for the map, or <b>FASTag</b> for the tolls.</p><a class="golink" href="${FASTAG}" target="_blank" rel="noopener noreferrer">Open BlackBuck</a></div>`,
+  live: () => pageTop('Live location', 'Sign in with the username and password BlackBuck gave you for sharing GPS') + `<iframe class="gps" src="${GPS}" title="BlackBuck live location of your lorries" allow="fullscreen; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe><p class="gpsnote">This box is BlackBuck's own page. Your BGK app does not see or save the password.</p>`,
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -174,7 +174,8 @@ function lorryPhotos(v) {
 function showPics() {
   document.querySelectorAll('#main img[data-pic]').forEach(async im => { try { im.src = window.fileUrl ? await window.fileUrl(im.dataset.pic) : '/_blob/' + encodeURIComponent(im.dataset.pic); } catch { im.parentElement.textContent = 'View'; } });
 }
-function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); showPics(); if (view() === 'trips') findRuns(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
+const GPS = 'https://sharegps.blackbuck.com/'; // the only BlackBuck site that may be shown inside another page; it takes the sharing login, not OTP
+function render() { if (!loaded) return; if (view() === 'live' && $('#main .gps')) return showNav(); /* keep the map as it is when a record changes */ $('#main').innerHTML = views[view()](); showPics(); if (view() === 'trips') findRuns(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
 const menu = $('#nav'), more = $('#more');
 function showNav(open = false) { if (!more) return; // on a phone the bottom menu has four pages, and More opens the others
   document.querySelectorAll('#nav a').forEach(a => { const on = a.hash === '#' + view(); a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });

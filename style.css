@@ -230,4 +230,7 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .bbsum{background:#eef4f0;border-radius:14px;padding:8px 16px;margin:14px 0}.bbsum:empty{display:none}
 @media(max-width:699px){.two{grid-column:1/-1;width:100%}.two button{flex:1}.bbrows li{grid-template-columns:minmax(0,1fr) auto}.bbrows select{grid-column:1/-1}}
 .blank .golink{margin-top:18px}
+.gps{display:block;width:100%;height:calc(100dvh - 150px);min-height:640px;border:0;border-radius:18px;background:#fff;box-shadow:0 14px 34px -24px #0b3a2799}
+.gpsnote{margin:12px 0 0;font-size:15px;color:#52645a}
+@media(max-width:699px){.gps{height:calc(100dvh - 190px);min-height:560px;margin-inline:-10px;width:calc(100% + 20px)}}
 
