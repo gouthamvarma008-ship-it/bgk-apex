@@ -63,14 +63,38 @@ const num = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
 const wide = matchMedia('(min-width:1000px)'); // computer screens get tables and side-by-side panels
 // One trip: the route, the details, the money, then the buttons.
 const region = p => { const a = String(p || '').split(',').map(x => x.trim()).filter(Boolean); return a.slice(Math.max(1, a.length - 2)).join(', '); };
-function tripCard(t) {
+// A round is one lorry's loads, one after another. Each load is a trip of its own; they share the first load's id.
+const roundId = t => t.round || t.id;
+const loadsOf = id => db.trips.filter(t => roundId(t) === id).sort((a, b) => a.date.localeCompare(b.date) || (a.unloadDate || '9999').localeCompare(b.unloadDate || '9999') || n(a.added) - n(b.added));
+const stops = loads => loads.flatMap(t => [short(t.from), short(t.to)]).filter((x, i, a) => x !== a[i - 1]);
+// The empty run from one unload place to the next load place, from the same road map. Worked out after the page shows.
+const emptyRuns = new Map(), runKey = (a, b) => [a.lat, a.lon, b.lat, b.lon].join();
+const emptyRun = (a, b) => a.toGeo && b.fromGeo && gap(a.toGeo.lat, a.toGeo.lon, b.fromGeo.lat, b.fromGeo.lon) > 3000 ? runKey(a.toGeo, b.fromGeo) : '';
+async function findRuns() {
+  for (const el of document.querySelectorAll('[data-run]')) {
+    const k = el.dataset.run; if (emptyRuns.has(k)) continue;
+    try { const find = await router; await new Promise(r => setTimeout(r, 30)); const [a, b, c, d] = k.split(',').map(Number); emptyRuns.set(k, find({ lat: a, lon: b }, { lat: c, lon: d })?.km || 0); } catch { return; }
+    if (view() === 'trips' && !dlg.open) return render();
+  }
+}
+function roundCard(id) {
+  const loads = loadsOf(id), sum = f => loads.reduce((a, t) => a + f(t), 0), gain = sum(Calc.tripProfit), due = sum(t => Math.max(0, Calc.pending(t))), last = loads.at(-1), end = loads.map(t => t.unloadDate || t.date).sort().at(-1);
+  const km = sum(t => n(t.km)), runs = loads.slice(1).map((t, i) => emptyRun(loads[i], t)), empty = runs.reduce((a, k) => a + (emptyRuns.get(k) || 0), 0), litres = Calc.litres(empty, last.mileage || Calc.MILEAGE);
+  const cell = (k, v, c = '') => `<p class="${c}"><span>${k}</span><b>${v}</b></p>`;
+  return `<article class="round"><div class="rhead"><div><p class="when">${plate(last.vehicleId)}<span>${dmy(loads[0].date)}${end > loads[0].date ? ' to ' + dmy(end) : ''}</span><span>${loads.length} loads</span></p>
+<h3 class="chain">${stops(loads).map(x => `<span>${esc(x)}</span>`).join('')}</h3></div>
+<div class="cash">${cell('Load price', rs(sum(t => n(t.freight))))}${cell('Expenses', rs(sum(Calc.tripCost)))}${due > 0 ? cell('Balance', rs(due), 'owed') : cell('Balance', 'Paid', 'won')}${cell(gain < 0 ? 'Round loss' : 'Round profit', rs(Math.abs(gain)), gain < 0 ? 'loss' : 'won')}</div></div>
+<ol>${loads.map((t, i) => (i && runs[i - 1] ? `<li class="run" data-run="${esc(runs[i - 1])}">Empty from ${esc(short(loads[i - 1].to))} to ${esc(short(t.from))}${emptyRuns.get(runs[i - 1]) ? ', ' + emptyRuns.get(runs[i - 1]) + ' km' : ''}</li>` : '') + '<li>' + tripCard(t, i + 1) + '</li>').join('')}</ol>
+<div class="rfoot"><p>${km.toLocaleString('en-IN')} km with load${empty ? `, ${empty.toLocaleString('en-IN')} km empty. Diesel for the empty km, about ${rs(Calc.dieselCost(litres, last.dieselRate || lastRate()))}, is not in the expenses.` : ''}</p><button class="main" data-do="nextload" data-id="${esc(last.id)}">Add next load</button></div></article>`;
+}
+function tripCard(t, no) {
   const p = Calc.pending(t), id = esc(t.id), gain = Calc.tripProfit(t), money = (k, v, c = '') => `<p class="${c}"><span>${k}</span><b>${rs(v)}</b></p>`;
-  const facts = [n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + (Number(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)), [n(t.tons) > 0 && t.tons + ' tons', esc(t.material)].filter(Boolean).join(' ') + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.driver)].filter(Boolean);
+  const facts = [n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + (Number(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)), [n(t.tons) > 0 && t.tons + ' tons', esc(t.material)].filter(Boolean).join(' ') + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.driver)].filter(Boolean), done = t.unloadDate && t.unloadDate <= today();
   const people = [['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]);
-  return `<article class="trip"><div class="tinfo"><p class="when">${plate(t.vehicleId)}<span>${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span></p><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><p class="facts">${facts.map(x => `<span>${x}</span>`).join('')}</p></div>
+  return `<${no ? 'div' : 'article'} class="trip"><div class="tinfo"><p class="when">${no ? `<b class="lno">Load ${no}</b>` : plate(t.vehicleId)}<span>${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span>${no ? `<span class="${done ? 'ok' : 'wait'}">${done ? 'Unloaded' : 'Not unloaded yet'}</span>` : ''}</p><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3><p class="facts">${facts.map(x => `<span>${x}</span>`).join('')}</p></div>
 <div class="cash">${money('Load price', n(t.freight))}${p > 0 ? money('Balance', p, 'owed') : p < 0 ? money('Extra received', -p) : '<p class="won"><span>Balance</span><b>Paid</b></p>'}${gain < 0 ? money('Loss', -gain, 'loss') : money('Profit', gain, 'won')}</div>
 <div class="tpeople">${people.map(([k, name, tel]) => `<p><span>${k}</span> ${esc(name)} ${phone(tel)}</p>`).join('')}</div>
-<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Receipts (${t.files.length})` : 'Add receipts'}</button><button data-do="trip" data-id="${id}">Open</button></div></article>`;
+<div class="tacts">${p > 0 ? `<button class="main" data-do="paid" data-id="${id}">Balance received</button>` : ''}<button data-do="slip" data-id="${id}">${t.files?.length ? `Receipts (${t.files.length})` : 'Add receipts'}</button><button data-do="trip" data-id="${id}">Open</button>${no ? (done ? '' : `<button class="full" data-do="unloaded" data-id="${id}">Unloaded today</button>`) : `<button class="full" data-do="nextload" data-id="${id}">Add next load</button>`}</div></${no ? 'div' : 'article'}>`;
 }
 
 // Lorry papers, shown on the Lorries page.
@@ -88,9 +112,10 @@ ${vs.map(v => `<section><h3>${plate(v.id)} other papers</h3>${PAPERS.slice(1).ma
 
 const views = {
   trips() {
-    const list = pick(db.trips, tripPeriod, tripLorry);
+    // A round always shows with all its loads, even when only some are in the chosen period.
+    const ids = [...new Set(pick(db.trips, tripPeriod, tripLorry).map(roundId))], list = ids.flatMap(loadsOf);
     const sum = f => list.reduce((a, t) => a + f(t), 0), km = sum(t => n(t.km)), gain = sum(Calc.tripProfit);
-    return `<section class="ttop"><div class="htop"><div><h2>Trips</h2><p>${list.length} ${list.length === 1 ? 'trip' : 'trips'}, ${km.toLocaleString('en-IN')} km</p></div>${filters(tripPeriod, tripLorry)}<button class="main" data-do="trip">Add trip</button></div>${list.length > 1 ? `<div class="sums" role="group" aria-label="Total of these ${list.length} trips">${num('Load price', rs(sum(t => n(t.freight))))}${num('Expenses', rs(sum(Calc.tripCost)))}${num('Balance to collect', rs(sum(Calc.pending)))}${num(gain < 0 ? 'Loss' : 'Profit', rs(gain))}</div>` : ''}</section><div class="trips">${list.map(tripCard).join('') || blank('trips', db.trips.length ? 'No trips here' : 'No trips yet', db.trips.length ? 'Choose another period or lorry above to see your trips.' : 'Enter a load and an unload location. The distance, tolls, diesel and profit are worked out for you.', db.trips.length ? '' : 'trip', 'Add your first trip')}</div>`;
+    return `<section class="ttop"><div class="htop"><div><h2>Trips</h2><p>${ids.length} ${ids.length === 1 ? 'trip' : 'trips'}${list.length > ids.length ? ` with ${list.length} loads` : ''}, ${km.toLocaleString('en-IN')} km</p></div>${filters(tripPeriod, tripLorry)}<button class="main" data-do="trip">Add trip</button></div>${ids.length > 1 ? `<div class="sums" role="group" aria-label="Total of these ${ids.length} trips">${num('Load price', rs(sum(t => n(t.freight))))}${num('Expenses', rs(sum(Calc.tripCost)))}${num('Balance to collect', rs(sum(Calc.pending)))}${num(gain < 0 ? 'Loss' : 'Profit', rs(gain))}</div>` : ''}</section><div class="trips">${ids.map(k => { const l = loadsOf(k); return l.length > 1 ? roundCard(k) : tripCard(l[0]); }).join('') || blank('trips', db.trips.length ? 'No trips here' : 'No trips yet', db.trips.length ? 'Choose another period or lorry above to see your trips.' : 'Enter a load and an unload location. The distance, tolls, diesel and profit are worked out for you.', db.trips.length ? '' : 'trip', 'Add your first trip')}</div>`;
   },
   profit() {
     const trips = pick(db.trips), exp = pick(db.expenses), s = Calc.summary(trips, exp);
@@ -137,7 +162,7 @@ function lorryPhotos(v) {
 function showPics() {
   document.querySelectorAll('#main img[data-pic]').forEach(async im => { try { im.src = window.fileUrl ? await window.fileUrl(im.dataset.pic) : '/_blob/' + encodeURIComponent(im.dataset.pic); } catch { im.parentElement.textContent = 'View'; } });
 }
-function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); showPics(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
+function render() { if (!loaded) return; $('#main').innerHTML = views[view()](); showPics(); if (view() === 'trips') findRuns(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
 const menu = $('#nav'), more = $('#more');
 function showNav(open = false) { if (!more) return; // on a phone the bottom menu has four pages, and More opens the other five
   document.querySelectorAll('#nav a').forEach(a => { const on = a.hash === '#' + view(); a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
@@ -375,11 +400,14 @@ const actions = {
     const f = form('expense', 'expenses', e, old, `<h2>${old ? 'Edit' : 'Add'} expense</h2><fieldset><label>Type<select id="f-category" name="category">${CATS.filter(c => c !== 'Lorry loan EMI' || c === e.category).map(c => opt(c, c, e.category)).join('')}</select></label>${lorrySel(e.vehicleId, true)}${inp(e, 'amount', 'Amount (₹)', 'number', 'required')}${inp(e, 'date', 'Date', 'date', 'required')}<label id="vu" class="wide">Valid until<input id="f-validUntil" name="validUntil" type="date" value="${esc(e.validUntil)}"></label>${inp(e, 'shop', 'Shop or mechanic')}${inp(e, 'shopPhone', 'Phone', 'tel')}<label class="wide">Details<input id="f-note" name="note" value="${esc(e.note)}" placeholder="Part name, km reading, bill number"></label>${filesHtml('Add bill photo or PDF')}</fieldset>${foot(old)}`, 'expense', o => ({ ...o, validUntil: DOCS.includes(o.category) ? o.validUntil : '' }));
     editing.files = fileField(f, e.files); const t = () => $('#vu', f).hidden = !DOCS.includes(f.category.value); f.category.onchange = t; t(); return f;
   },
-  trip(id, back) {
-    const old = db.trips.find(t => t.id === id), t = structuredClone(old || { id: newId(), date: today(), vehicleId: tripLorry || lorries()[0]?.id, plazas: null });
-    const f = form('trip', 'trips', t, old, `<h2>${old ? 'Edit' : 'Add'} trip</h2>
+  // The next load of the same round: same lorry and driver, starting from the last unload place.
+  nextload(id) { const p = db.trips.find(x => x.id === id); return actions.trip(null, null, { round: roundId(p), vehicleId: p.vehicleId, driver: p.driver, mileage: p.mileage, date: p.unloadDate || today(), from: p.to, fromGeo: p.toGeo || null }); },
+  async unloaded(id) { const t = db.trips.find(x => x.id === id); if (t.date > today()) throw new Error('The load date is after today. Tap Open to correct it.'); if (await ask(`Mark ${short(t.from)} to ${short(t.to)} as unloaded today, ${dmy(today())}?`, 'Unloaded')) { await put('trips', { ...t, unloadDate: today() }); render(); toast('Marked as unloaded'); } },
+  trip(id, back, next) {
+    const old = db.trips.find(t => t.id === id), t = structuredClone(old || { id: newId(), added: Date.now(), date: today(), vehicleId: tripLorry || lorries()[0]?.id, plazas: null, ...next });
+    const f = form('trip', 'trips', t, old, `<h2>${old ? 'Edit trip' : next ? 'Add next load' : 'Add trip'}</h2>
 <fieldset><div class="wide spots">${['from', 'to'].map(k => `<div class="pick">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type village, mandal or town"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}${inp(t, 'material', 'Load material')}</div>
-<div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}</fieldset>
+<div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}<label class="wide">Round<select id="f-round" name="round"></select></label></fieldset>
 <fieldset><legend>Load price</legend>${inp(t, 'tons', 'How many tons', 'number')}${inp(t, 'tonPrice', 'Price per ton (₹)', 'number')}${inp(t, 'freight', 'Total load price (₹)', 'number', 'required')}${inp(t, 'advance', 'Advance taken (₹)', 'number')}<label>Balance amount (₹)<input id="balance" readonly tabindex="-1"></label>${inp(t, 'received', 'Balance received later (₹)', 'number')}</fieldset>
 <fieldset><legend>Diesel</legend>${inp({ mileage: t.mileage || Calc.MILEAGE }, 'mileage', 'Mileage (km per litre)', 'number')}${inp(t, 'dieselLitres', 'Diesel needed (litres)', 'number')}${inp({ dieselRate: t.dieselRate || lastRate() }, 'dieselRate', 'Diesel price per litre (₹)', 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}<p class="wide mute" id="dieselsum" aria-live="polite"></p></fieldset>
 <fieldset><legend>Receipts for GST</legend>${tripFiles()}</fieldset>
@@ -388,6 +416,8 @@ const actions = {
 <fieldset><legend>Distance and tolls</legend>${inp(t, 'km', 'Distance (km)', 'number')}${inp(t, 'tollCount', 'Number of tolls', 'number')}</fieldset>
 <fieldset><legend>Phone numbers</legend>${inp(t, 'transportName', 'Transport name', 'text', 'list="tlist" autocomplete="off"')}${transportOptions()}${inp(t, 'transportPhone', 'Transport number', 'tel')}${inp(t, 'partyName', 'Party name')}${inp(t, 'partyPhone', 'Party number', 'tel')}${inp(t, 'unloadName', 'Unload person')}${inp(t, 'unloadPhone', 'Unload person number', 'tel')}</fieldset>${foot(old, '<div class="nums" id="totals"></div>')}`, 'trip', async o => {
       if (o.unloadDate && o.unloadDate < o.date) throw new Error('Unload date cannot be before the load date.');
+      // Taking the first load out of a round needs a new id, because the other loads keep using the old one.
+      if (!o.round || o.round === o.id) o.round = !o.round && db.trips.some(x => x.id !== o.id && x.round === o.id) ? newId() : '';
       Object.assign(o, { commissionCut: f.commissionCut.checked, tollManual: st.tollManual, fromGeo: st.from, toGeo: st.to, plazas: st.plazas && st.plazas.map(({ edited, ...p }) => p), line: st.line && st.line.flat() });
       for (const p of st.plazas || []) if (p.edited) await put('plazas', { id: findPlaza(p)?.id || newId(), name: p.name, lat: p.lat, lon: p.lon, rate: p.rate });
       return o;
@@ -463,7 +493,14 @@ const actions = {
     f.addEventListener('input', totals); f.commissionCut.onchange = totals;
     const usualOf = () => db.vehicles.find(v => v.id === f.vehicleId.value)?.driver || ''; let usual = usualOf(); if (!old && !f.driver.value) f.driver.value = usual;
     f.vehicleId.addEventListener('change', () => { const next = usualOf(); if (!f.driver.value || f.driver.value === usual) f.driver.value = next; usual = next; });
-    transportPicker(f); show(); totals(); return f;
+    // Rounds of the chosen lorry, newest first, so a load saved on its own can join one.
+    const rounds = want => {
+      const own = [...new Set(db.trips.filter(x => x.vehicleId === f.vehicleId.value && x.id !== t.id).sort((a, b) => b.date.localeCompare(a.date)).map(roundId))], list = own.filter((k, i) => i < 8 || k === want);
+      f.round.innerHTML = opt('', 'A separate trip', '') + list.map(k => { const l = loadsOf(k).filter(x => x.id !== t.id); return opt(k, 'Same round as ' + stops(l).join(', ') + ' (' + dmy(l[0].date) + ')', want); }).join('');
+    };
+    rounds(old || next ? roundId(t) : ''); f.vehicleId.addEventListener('change', () => rounds(f.round.value));
+    if (next?.from) f.from.onfocus = () => f.from.select(); // typing replaces the filled-in place
+    transportPicker(f); show(); totals(); if (st.from && st.to && !st.line) calc(); return f;
   },
   async paid(id) { const t = db.trips.find(x => x.id === id), p = Calc.pending(t); if (await ask(`Mark ${rs(p)} as received for ${short(t.from)} to ${short(t.to)}?`, 'Received')) { await put('trips', { ...t, received: n(t.received) + p }); render(); toast('Balance marked as received'); } },
   async delplaza(id) { if (await ask('Remove this saved toll rate?', 'Remove')) { await drop('plazas', id); render(); } },
