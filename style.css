@@ -250,3 +250,12 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 @media(max-width:699px){.tfacts{grid-template-columns:1fr 1fr}.tmore .tfacts div{padding:12px 14px}.tfacts div:last-child:nth-child(n){grid-column:auto}.tfacts div:last-child:nth-child(odd){grid-column:span 2}
 .tmoney{grid-template-columns:1fr}.tmoney section:first-child{grid-row:auto}.tmoney section{padding:0 14px 12px}.tmore .tmoney h4{margin-inline:-14px;padding-inline:14px}}
 
+/* Live location: lorry places sent from BlackBuck */
+.glive{display:grid;gap:16px;margin-bottom:18px}.gcards{display:grid;gap:12px;align-content:start}.gcard{background:#fff;border-radius:18px;padding:18px 20px;box-shadow:var(--lift);border:2px solid transparent}.gcard.on{border-color:var(--green)}
+.gcard p{margin:0}.gtop{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between}.gtop span:last-child{font-weight:600}.gtop .ok{color:var(--green)}.gtop .wait{color:#8a5a00}
+.gcard .gplace{margin:12px 0 6px;font-weight:600}.gfacts{display:flex;flex-wrap:wrap;gap:2px 18px}.gcard .gseen{color:var(--mute);font-size:15px;margin:4px 0 12px}.gcard label{display:block;margin-bottom:12px}.gcard button{border-radius:999px}
+.gmap{width:100%;height:340px;border:0;border-radius:18px;background:#e8eeea}.gnone p,.gsteps p{color:var(--mute)}.gsteps ol{margin:0;padding-left:22px;display:grid;gap:12px}.gsteps{margin-bottom:16px}
+.bbmark{display:inline-flex;align-items:center;min-height:40px;padding:0 18px;margin-left:6px;border-radius:999px;background:#ffc21a;color:#14231b;font-weight:700;text-decoration:none;cursor:grab}
+.gshare summary{cursor:pointer;color:var(--green);font-weight:600}.gshare .gps{margin-top:14px}
+@media(min-width:1000px){.glive{grid-template-columns:minmax(330px,2fr) 3fr}.gmap{height:100%;min-height:520px}}
+

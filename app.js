@@ -2,7 +2,7 @@
 const CATS = ['Service', 'Mechanic', 'Spare parts', 'Engine oil', 'Tyres', 'National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate', 'Lorry loan EMI', 'Other'];
 const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate'];
 const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
-const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports', 'company'];
+const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports', 'company', 'gps'];
 const db = Object.fromEntries(COLS.map(c => [c, []]));
 let store = null, loaded = false, period = 'month', lorry = '', tripPeriod = 'all', tripLorry = '', towns = [], router = null, roads = null, editing = null;
 const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
@@ -155,7 +155,7 @@ const views = {
   transports: () => transportsView(),
   company: () => companyView(),
   receipts: () => receiptsView(),
-  live: () => pageTop('Live location', 'Your lorries on BlackBuck', '', `<a class="golink bbwin" href="https://blackbuck.com/boss/sign-in" target="_blank" rel="noopener noreferrer">Open BlackBuck</a>`) + `<p class="gpsnote gpsup">To use your mobile number and OTP, tap <b>Open BlackBuck</b>. The box below is only for the sharing username and password.</p><iframe class="gps" src="${GPS}" title="BlackBuck live location of your lorries" allow="fullscreen; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe><p class="gpsnote">This box is BlackBuck's own page. Your BGK app does not see or save the password.</p>`,
+  live: () => liveView(),
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -180,8 +180,7 @@ function lorryPhotos(v) {
 function showPics() {
   document.querySelectorAll('#main img[data-pic]').forEach(async im => { try { im.src = window.fileUrl ? await window.fileUrl(im.dataset.pic) : '/_blob/' + encodeURIComponent(im.dataset.pic); } catch { im.parentElement.textContent = 'View'; } });
 }
-const GPS = 'https://sharegps.blackbuck.com/'; // the only BlackBuck site that may be shown inside another page; it takes the sharing login, not OTP
-function render() { if (!loaded) return; if (view() === 'live' && $('#main .gps')) return showNav(); /* keep the map as it is when a record changes */ $('#main').innerHTML = views[view()](); showPics(); if (view() === 'trips') findRuns(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
+function render() { if (!loaded) return; if (view() === 'live' && $('#gpsnow')) { drawLive(); return showNav(); } /* keep the maps as they are when a record changes */ $('#main').innerHTML = views[view()](); showPics(); if (view() === 'trips') findRuns(); if (view() === 'transports') findNow(); else tQuery = ''; showNav(); }
 const menu = $('#nav'), more = $('#more');
 function showNav(open = false) { if (!more) return; // on a phone the bottom menu has four pages, and More opens the others
   document.querySelectorAll('#nav a').forEach(a => { const on = a.hash === '#' + view(); a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
@@ -443,6 +442,7 @@ const actions = {
     const f = form('expense', 'expenses', e, old, `<h2>${old ? 'Edit' : 'Add'} expense</h2><fieldset><label>Type<select id="f-category" name="category">${CATS.filter(c => c !== 'Lorry loan EMI' || c === e.category).map(c => opt(c, c, e.category)).join('')}</select></label>${lorrySel(e.vehicleId, true)}${inp(e, 'amount', 'Amount (₹)', 'number', 'required')}${inp(e, 'date', 'Date', 'date', 'required')}<label id="vu" class="wide">Valid until<input id="f-validUntil" name="validUntil" type="date" value="${esc(e.validUntil)}"></label>${inp(e, 'shop', 'Shop or mechanic')}${inp(e, 'shopPhone', 'Phone', 'tel')}<label class="wide">Details<input id="f-note" name="note" value="${esc(e.note)}" placeholder="Part name, km reading, bill number"></label>${filesHtml('Add bill photo or PDF')}</fieldset>${foot(old)}`, 'expense', o => ({ ...o, validUntil: DOCS.includes(o.category) ? o.validUntil : '' }));
     editing.files = fileField(f, e.files); const t = () => $('#vu', f).hidden = !DOCS.includes(f.category.value); f.category.onchange = t; t(); return f;
   },
+  gpsmap(name) { gpsPick = name; render(); if (!wide.matches) $('.gmap')?.scrollIntoView({ block: 'center' }); },
   unfold(key) { const b = $(`.fold[data-id="${CSS.escape(key)}"]`), open = !unfolded.has(key); unfolded[open ? 'add' : 'delete'](key); b.setAttribute('aria-expanded', open); (key[0] === 'r' ? $('.rbody', b.closest('.round')) : $('.tmore', b.closest('.trip'))).hidden = !open; },
   // The next load of the same round: same lorry and driver, starting from the last unload place.
   nextload(id) { const p = db.trips.find(x => x.id === id); return actions.trip(null, null, { round: roundId(p), vehicleId: p.vehicleId, driver: p.driver, mileage: p.mileage, date: p.unloadDate || today(), from: p.to, fromGeo: p.toGeo || null }); },
@@ -571,16 +571,6 @@ const actions = {
   },
 };
 $('#main').addEventListener('click', guard(async e => { const b = e.target.closest('[data-do]') || !e.target.closest('a') && !String(getSelection()) && e.target.closest('.rhead,.tinfo')?.querySelector('.fold'); if (b) await actions[b.dataset.do](b.dataset.id); }));
-// BlackBuck's OTP site refuses to be framed, so on a computer it opens as a window laid over this page. Phones, and a blocked window, follow the link.
-let bbWindow = null;
-$('#main').addEventListener('click', e => {
-  if (!e.target.closest('.bbwin') || innerWidth < 1000) return;
-  if (bbWindow && !bbWindow.closed) { e.preventDefault(); return bbWindow.focus(); }
-  const box = $('#main .gps').getBoundingClientRect(), left = Math.round(screenX + box.left), top = Math.round(screenY + outerHeight - innerHeight + 90);
-  bbWindow = window.open('', '_blank', `popup,left=${left},top=${top},width=${Math.round(box.width)},height=${Math.max(500, innerHeight - 110)}`);
-  if (!bbWindow) return;
-  e.preventDefault(); bbWindow.opener = null; bbWindow.location.href = e.target.closest('.bbwin').href;
-});
 $('#main').addEventListener('change', e => { const v = e.target.value, trips = view() === 'trips'; if (e.target.id === 'recmonth') { recMonth = v; render(); } if (e.target.id === 'reclorry') { recLorry = v; render(); } if (e.target.id === 'period') { if (trips) tripPeriod = v; else period = v; render(); } if (e.target.id === 'lorry') { if (trips) tripLorry = v; else lorry = v; render(); } });
 $('#main').addEventListener('submit', guard(async e => { e.preventDefault(); await put('settings', { id: 'main', defaultToll: Number($('#deftoll').value) }); toast('Saved'); }));
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
@@ -606,4 +596,5 @@ async function start(data) {
     if (got.size === COLS.length || !s.metadata?.fromCache && COLS.every(x => got.has(x))) { clearTimeout(wait); const first = !loaded; loaded = true; if (!document.activeElement?.closest('#main input, #main select')) render(); if (first) reopen(); }
   }, e => toast(problem(e)));
 }
+bbListen();
 hot?.ready ? hot.ready(start) : start(null);
