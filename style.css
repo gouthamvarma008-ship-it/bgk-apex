@@ -230,13 +230,23 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .tline{grid-template-columns:32px minmax(0,1fr) auto 44px;gap:18px;padding:16px 0}.tline>i{position:relative;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 16px/1 var(--head);background:#fff;border:2px solid #b9c6be;color:var(--mute)}.done>.tline>i{background:var(--green);border-color:var(--green);color:#fff}
 .tline h4{margin:0;font:600 20px/1.3 var(--head)}.tline p{font-size:16px}.tline .gain{display:block;font-size:19px}
 .tmore{padding:20px 28px 26px;border-top:1px solid var(--line)}.tloads .tmore{margin:0 0 14px 50px;padding:20px 24px 22px;border:0;border-radius:16px;background:#f6f9f7}
-.tcols{display:grid;gap:26px}.tmore h4{margin:0 0 6px;font-size:17px}.tmore dl{display:block;margin:0}.tmore dl div{display:flex;justify-content:space-between;gap:18px;padding:5px 0}.tmore dt{color:var(--mute);flex:none;max-width:60%}.tmore dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.tmore .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:10px;font-weight:700}.tmore .tot dt{color:var(--ink)}
+.tmore h4{margin:0 0 6px;font-size:17px}.tmore dl{display:block;margin:0}.tmore dl div{display:flex;justify-content:space-between;gap:18px;padding:5px 0}.tmore dt{color:var(--mute);flex:none;max-width:60%}.tmore dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.tmore .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:10px;font-weight:700}.tmore .tot dt{color:var(--ink)}
 .tbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}.tbtns button,.tfoot button{border-radius:999px;padding-inline:20px}.tbtns button:not(.main){background:#fff}
 .tfoot{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:14px 28px 22px;color:var(--mute)}.tfoot p{flex:1 1 260px}
-@container(min-width:860px){.tcols{grid-template-columns:repeat(3,1fr);gap:40px}}
 @media(max-width:699px){.thead{padding:20px 18px;gap:10px 12px;grid-template-columns:minmax(0,1fr) 44px}.thead>.chain{font-size:23px}.thead>.gain{grid-column:1;grid-row:4;text-align:left;margin-top:4px}.thead>.fold{grid-column:2;grid-row:2;align-self:start}.thead>.chain{grid-column:1;grid-row:2}.thead>.tsum{grid-row:3}.tsum{gap:2px 18px}
 .tloads{padding:4px 18px 0}.tline{grid-template-columns:32px minmax(0,1fr) 40px;gap:2px 12px}.tline>div{grid-column:2;grid-row:1}.tline>.gain{grid-column:2;grid-row:2;text-align:left}.tline>.gain span{display:inline;margin-right:6px;font-size:16px}.tline>.gain{font-size:17px}.tline>.fold{grid-column:3;grid-row:1}.tline>i{align-self:start}
 .tmore{padding:18px}.tloads .tmore{margin:0 0 12px;padding:18px 16px}.tbtns button{flex:1 1 40%}.tbtns .main{flex-basis:100%}.tfoot{padding:12px 18px 20px}.tfoot button{width:100%}}
 @media(min-width:700px) and (max-width:999px){.htop:has(>.filters){grid-template-columns:1fr auto}.htop:has(>.filters)>div:first-child{grid-column:1/-1}.ttop .htop>.filters{grid-column:1;grid-row:2}}
 .gpsnote.gpsup{margin:0 0 16px;font-size:16px}
+
+/* Load details: facts on top, then expenses, payment and profit */
+.tloads .tmore{background:none;padding:6px 0 26px;border-radius:0}
+.tfacts{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:20px 28px;padding:18px 0 22px;border-block:1px solid var(--line)}
+.tmore .tfacts div{display:block;padding:0}.tmore .tfacts dt{max-width:none;font-size:15px}.tmore .tfacts dd{text-align:left;font-weight:600;font-size:18px;line-height:1.35}.tfacts small{display:block;font-weight:400;font-size:15px;color:var(--mute)}
+.tmoney{display:grid;gap:28px;padding-top:22px}.tmore h4{font:700 18px/1.3 var(--head);margin:0 0 8px}.tmore .tot dd{font-size:18px}.tmore .good dd{color:var(--green)}.tmore .due dd{color:#8a5a00}.tmore .bad dd{color:var(--bad)}.tmore .gainrow dd{font-size:26px;line-height:1.2}.tmore .gainrow{align-items:baseline}
+.tmoney summary{cursor:pointer;color:var(--green);font-weight:600;padding:10px 0}
+@container(min-width:700px){.tmoney{grid-template-columns:1.25fr 1.1fr 1fr;gap:44px}}
+@media(max-width:699px){.tloads .tmore{padding:4px 0 22px}.tfacts{grid-template-columns:1fr 1fr;gap:16px 18px}}
+@media(max-width:699px){.tloads>li:has(>.tmore:not([hidden]))::before{display:none}}
+.tmoney dd{white-space:nowrap}.tmoney dl div{gap:14px}
 
