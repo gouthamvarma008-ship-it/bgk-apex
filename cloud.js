@@ -32,7 +32,7 @@ const signInProblem = e => ({ 'auth/popup-closed-by-user': 'The Google window wa
       return card('No connection', 'Your records could not open. Check the internet.', 'Try again', () => location.reload());
     }
     opened = true; document.title = 'BGK Apex Logistics'; nav.hidden = false; connect(S, store);
-    for (const src of ['calc.js', 'router.js', 'drivers.js', 'transports.js', 'company.js', 'receipts.js', 'app.js']) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = src + '?v=127d9250'; t.onload = ok; t.onerror = no; document.body.append(t); });
+    for (const src of ['calc.js', 'router.js', 'drivers.js', 'transports.js', 'company.js', 'receipts.js', 'tolls.js', 'app.js']) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = src + '?v=277db5f8'; t.onload = ok; t.onerror = no; document.body.append(t); });
   });
 })();
 

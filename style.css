@@ -215,10 +215,22 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 @media(prefers-reduced-motion:reduce){.fold svg{transition:none}}
 
 /* Live location */
-.gps{display:block;width:100%;height:calc(100dvh - 210px);min-height:480px;border:0;border-radius:18px;background:#fff;box-shadow:0 14px 34px -24px #0b3a2799}
+.gps{display:block;width:100%;height:calc(100dvh - 210px);min-height:680px;border:0;border-radius:18px;background:#fff;box-shadow:0 14px 34px -24px #0b3a2799}
 .golink{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--green);color:#fff;font-weight:600;text-decoration:none}
-.gpsnote{margin-top:12px;font-size:15px;color:#52645a}
-@media(max-width:699px){.gps{height:calc(100dvh - 250px);min-height:420px}}
+.gpsnote{margin:0 0 14px;font-size:15px;color:#52645a}
+@media(max-width:699px){.gps{min-height:600px}}
 @media(max-width:999px){#nav.open{grid-template-columns:repeat(30,1fr)}#nav.open>*{grid-column:span 6}#nav.open>a.x{grid-column:span 10}}
 @media(max-width:699px){.ctop h2{font-size:30px}}
+
+/* BlackBuck tolls */
+.two{display:flex;gap:8px;justify-self:end}
+.steps{margin:14px 0 6px;padding-left:22px;display:grid;gap:8px}.steps a{color:var(--green);font-weight:600}
+.bbt textarea{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px solid #b9c6be;border-radius:12px;resize:vertical}
+.bblorry{margin:12px 0}.bbwarn{background:#fff4cc;border-radius:10px;padding:10px 14px}
+.bbrows,.bbl{list-style:none;margin:10px 0;padding:0}.bbrows li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.3fr);gap:6px 14px;align-items:center;padding:9px 10px;border-bottom:1px solid #e3eae5}.bbrows li.chk2{background:#fff4cc}.bbrows select{width:100%;min-width:0;margin:0}
+.bbrows small,.bbl small,.bbsum small{display:block;color:#52645a}
+.bbl li,.bbsum>div{display:flex;justify-content:space-between;gap:14px;padding:6px 0}.bbl{padding-left:12px;border-left:3px solid #dfe8e2}.bbl b{font-weight:500}
+.bbsum{background:#eef4f0;border-radius:14px;padding:8px 16px;margin:14px 0}.bbsum:empty{display:none}
+@media(max-width:699px){.two{grid-column:1/-1;width:100%}.two button{flex:1}.bbrows li{grid-template-columns:minmax(0,1fr) auto}.bbrows select{grid-column:1/-1}}
+.gps+.gpsnote{margin-top:12px}
 

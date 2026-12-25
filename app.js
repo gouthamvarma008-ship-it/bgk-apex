@@ -84,7 +84,7 @@ function tripMore(t) {
   const p = Calc.pending(t), row = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '', amt = (k, v) => n(v) ? row(k, rs(n(v))) : '', sec = (h, rows, total) => `<section><h4>${h}</h4><dl>${rows}${total}</dl></section>`;
   const total = (k, v) => `<div class="tot"><dt>${k}</dt><dd>${v}</dd></div>`, who = (name, tel) => [esc(name), phone(tel)].filter(Boolean).join(' '), at = g => g?.pin ? ` <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${n(g.lat)},${n(g.lon)}">Map</a>` : '';
   return sec('Trip', row('Load location', esc(t.from) + at(t.fromGeo)) + row('Unload location', esc(t.to) + at(t.toGeo)) + row('Load date', dmy(t.date)) + row('Unload date', dmy(t.unloadDate)) + row('Driver', esc(t.driver)) + row('Material', esc(t.material)) + row('Transport', who(t.transportName, t.transportPhone)) + row('Party', who(t.partyName, t.partyPhone)) + row('Unload person', who(t.unloadName, t.unloadPhone)), '')
-    + sec('Expenses', amt('Fuel' + (n(t.dieselLitres) ? ', ' + n(t.dieselLitres) + ' litres' : ''), t.diesel) + amt('Toll' + (n(t.tollCount) ? ', ' + n(t.tollCount) + (n(t.tollCount) === 1 ? ' plaza' : ' plazas') : ''), t.tollAmount) + amt('Transport office commission', t.transportCommission) + amt('Driver commission', t.driverCommission) + amt('Loading', t.loadingCost) + amt('Unloading', t.unloadingCost) + amt('Other' + (t.otherNote ? ', ' + esc(t.otherNote) : ''), t.otherCost), total('Total expenses', rs(Calc.tripCost(t))))
+    + sec('Expenses', amt('Fuel' + (n(t.dieselLitres) ? ', ' + n(t.dieselLitres) + ' litres' : ''), t.diesel) + amt('Toll' + (n(t.tollCount) ? ', ' + n(t.tollCount) + (n(t.tollCount) === 1 ? ' plaza' : ' plazas') : '') + (tollNote(t) && ',' + tollNote(t)), t.tollAmount) + (t.fastag?.length ? tollList(t) : '') + amt('Transport office commission', t.transportCommission) + amt('Driver commission', t.driverCommission) + amt('Loading', t.loadingCost) + amt('Unloading', t.unloadingCost) + amt('Other' + (t.otherNote ? ', ' + esc(t.otherNote) : ''), t.otherCost), total('Total expenses', rs(Calc.tripCost(t))))
     + sec('Payment', row('Weight and price', n(t.tons) ? n(t.tons) + ' tons' + (n(t.tonPrice) ? ' at ' + rs(n(t.tonPrice)) : '') : '') + amt('Load price', t.freight) + amt('Advance taken', t.advance) + amt('Balance received', t.received) + (t.commissionCut ? amt('Commission cut by the office', t.transportCommission) : ''), total(p < 0 ? 'Extra received' : 'Balance to collect', rs(Math.abs(p))));
 }
 function roundCard(id) {
@@ -100,7 +100,7 @@ function roundCard(id) {
 }
 function tripCard(t, no) {
   const p = Calc.pending(t), id = esc(t.id), gain = Calc.tripProfit(t), money = (k, v, c = '') => `<p class="${c}"><span>${k}</span><b>${rs(v)}</b></p>`;
-  const facts = [n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + (Number(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)), [n(t.tons) > 0 && t.tons + ' tons', esc(t.material)].filter(Boolean).join(' ') + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.driver)].filter(Boolean), done = t.unloadDate && t.unloadDate <= today();
+  const facts = [n(t.km) > 0 && n(t.km).toLocaleString('en-IN') + ' km', t.tollCount !== '' && t.tollCount != null && t.tollCount + (Number(t.tollCount) === 1 ? ' toll, ' : ' tolls, ') + rs(n(t.tollAmount)) + tollNote(t), [n(t.tons) > 0 && t.tons + ' tons', esc(t.material)].filter(Boolean).join(' ') + (n(t.tonPrice) > 0 ? ' at ' + rs(n(t.tonPrice)) : ''), esc(t.driver)].filter(Boolean), done = t.unloadDate && t.unloadDate <= today();
   const people = [['Transport', t.transportName, t.transportPhone], ['Party', t.partyName, t.partyPhone], ['Unload', t.unloadName, t.unloadPhone]].filter(x => x[1] || x[2]);
   return `<${no ? 'div' : 'article'} class="trip"><div class="tinfo"><p class="when">${no ? `<b class="lno">Load ${no}</b>` : plate(t.vehicleId)}<span>${dmy(t.date)}${t.unloadDate ? ' to ' + dmy(t.unloadDate) : ''}</span>${no ? `<span class="${done ? 'ok' : 'wait'}">${done ? 'Unloaded' : 'Not unloaded yet'}</span>` : ''}</p><div class="tname"><h3>${esc(short(t.from))} to ${esc(short(t.to))}</h3>${arrow('t' + t.id, short(t.from) + ' to ' + short(t.to))}</div><p class="facts">${facts.map(x => `<span>${x}</span>`).join('')}</p></div>
 <div class="cash">${money('Load price', n(t.freight))}${p > 0 ? money('Balance', p, 'owed') : p < 0 ? money('Extra received', -p) : '<p class="won"><span>Balance</span><b>Paid</b></p>'}${gain < 0 ? money('Loss', -gain, 'loss') : money('Profit', gain, 'won')}</div>
@@ -126,7 +126,7 @@ const views = {
     // A round always shows with all its loads, even when only some are in the chosen period.
     const ids = [...new Set(pick(db.trips, tripPeriod, tripLorry).map(roundId))], list = ids.flatMap(loadsOf);
     const sum = f => list.reduce((a, t) => a + f(t), 0), km = sum(t => n(t.km)), gain = sum(Calc.tripProfit);
-    return `<section class="ttop"><div class="htop"><div><h2>Trips</h2><p>${ids.length} ${ids.length === 1 ? 'trip' : 'trips'}${list.length > ids.length ? ` with ${list.length} loads` : ''}, ${km.toLocaleString('en-IN')} km</p></div>${filters(tripPeriod, tripLorry)}<button class="main" data-do="trip">Add trip</button></div>${ids.length > 1 ? `<div class="sums" role="group" aria-label="Total of these ${ids.length} trips">${num('Load price', rs(sum(t => n(t.freight))))}${num('Expenses', rs(sum(Calc.tripCost)))}${num('Balance to collect', rs(sum(Calc.pending)))}${num(gain < 0 ? 'Loss' : 'Profit', rs(gain))}</div>` : ''}</section><div class="trips">${ids.map(k => { const l = loadsOf(k); return l.length > 1 ? roundCard(k) : tripCard(l[0]); }).join('') || blank('trips', db.trips.length ? 'No trips here' : 'No trips yet', db.trips.length ? 'Choose another period or lorry above to see your trips.' : 'Enter a load and an unload location. The distance, tolls, diesel and profit are worked out for you.', db.trips.length ? '' : 'trip', 'Add your first trip')}</div>`;
+    return `<section class="ttop"><div class="htop"><div><h2>Trips</h2><p>${ids.length} ${ids.length === 1 ? 'trip' : 'trips'}${list.length > ids.length ? ` with ${list.length} loads` : ''}, ${km.toLocaleString('en-IN')} km</p></div>${filters(tripPeriod, tripLorry)}<div class="two"><button data-do="bbtolls">BlackBuck tolls</button><button class="main" data-do="trip">Add trip</button></div></div>${ids.length > 1 ? `<div class="sums" role="group" aria-label="Total of these ${ids.length} trips">${num('Load price', rs(sum(t => n(t.freight))))}${num('Expenses', rs(sum(Calc.tripCost)))}${num('Balance to collect', rs(sum(Calc.pending)))}${num(gain < 0 ? 'Loss' : 'Profit', rs(gain))}</div>` : ''}</section><div class="trips">${ids.map(k => { const l = loadsOf(k); return l.length > 1 ? roundCard(k) : tripCard(l[0]); }).join('') || blank('trips', db.trips.length ? 'No trips here' : 'No trips yet', db.trips.length ? 'Choose another period or lorry above to see your trips.' : 'Enter a load and an unload location. The distance, tolls, diesel and profit are worked out for you.', db.trips.length ? '' : 'trip', 'Add your first trip')}</div>`;
   },
   profit() {
     const trips = pick(db.trips), exp = pick(db.expenses), s = Calc.summary(trips, exp);
@@ -149,7 +149,7 @@ const views = {
   transports: () => transportsView(),
   company: () => companyView(),
   receipts: () => receiptsView(),
-  live: () => pageTop('Live location', 'Your lorries on BlackBuck GPS', '', `<a class="golink" href="${GPS}" target="_blank" rel="noopener noreferrer">Open in new tab</a>`) + `<iframe class="gps" src="${GPS}" title="BlackBuck live location of your lorries" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe><p class="gpsnote">This is BlackBuck's own page. Sign in with the username and password BlackBuck gave you for sharing GPS. Your BGK app does not see or save that password.</p>`,
+  live: () => pageTop('Live location', 'Your lorries on BlackBuck GPS', '', `<a class="golink" href="https://blackbuck.com/boss/gps" target="_blank" rel="noopener noreferrer">Open BlackBuck GPS</a>`) + `<p class="gpsnote"><b>Open BlackBuck GPS</b> uses your mobile number and OTP. To see the map on this page, sign in below with the sharing username and password from BlackBuck.</p><iframe class="gps" src="${GPS}" title="BlackBuck live location of your lorries" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe><p class="gpsnote">This box is BlackBuck's own page. Your BGK app does not see or save that password.</p>`,
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -388,7 +388,7 @@ async function saveCsv(filename, rows) {
 }
 
 const actions = {
-  ...driverActions, ...transportActions, ...companyActions, ...receiptActions,
+  ...driverActions, ...transportActions, ...companyActions, ...receiptActions, ...tollActions,
   look(ref) { return lookAt({ ...fileFor(ref), cut: () => askRemove(ref) }); },
   cutfile(ref) { return askRemove(ref); },
   download(ref) { return download(fileFor(ref)); },
@@ -463,11 +463,12 @@ const actions = {
     const pairs = a => a ? a.reduce((r, v, i) => (i % 2 ? r.at(-1).push(v) : r.push([v]), r), []) : null;
     const st = back || { from: t.fromGeo || null, to: t.toGeo || null, plazas: t.plazas || null, line: pairs(t.line), tollManual: !!t.tollManual };
     editing.extra = () => ({ st }); editing.files = fileField(f, t.files); const box = $('#route', f);
+    const real = !!t.fastag?.length; if (real) { st.tollManual = true; f.tollAmount.readOnly = f.tollCount.readOnly = true; }
     const pins = () => { for (const k of ['from', 'to']) { const el = $(`[data-pin=${k}]`, f), p = st[k]; el.hidden = !p?.pin; el.innerHTML = p?.pin ? `Exact point: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}">See it on the map</a>` : ''; } };
     const show = () => {
       pins(); drawMap($('#map', f), st.from && st.to ? st.line : null, st.plazas);
       if (!st.from || !st.to || !st.line) { box.innerHTML = '<span class="mute">Choose both locations from the list to see the distance and tolls.</span>'; return; }
-      box.innerHTML = `<div class="answer"><b>${esc(f.km.value)} km</b><b id="tollnum"></b><b id="tollsum"></b></div>${st.plazas.length ? `<div class="tl">${st.plazas.map((p, i) => `<label for="toll-${i}" style="display:block;color:inherit">${i + 1}. ${esc(p.name)} <small>at ${p.atKm} km</small></label><input id="toll-${i}" type="number" inputmode="decimal" min="0" data-i="${i}" value="${esc(p.rate)}">`).join('')}</div>` : ''}<p class="mute" style="margin:6px 0">Toll amounts are estimates until you type the real FASTag amount. The app remembers it. Type 0 if a plaza takes no toll. The map can miss some plazas.</p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${st.from.lat},${st.from.lon}&destination=${st.to.lat},${st.to.lon}">Check in Google Maps</a><br><small class="mute">Road data © OpenStreetMap contributors</small>`;
+      box.innerHTML = `<div class="answer"><b>${esc(f.km.value)} km</b><b id="tollnum"></b><b id="tollsum"></b></div>${real ? tollList(t) : st.plazas.length ? `<div class="tl">${st.plazas.map((p, i) => `<label for="toll-${i}" style="display:block;color:inherit">${i + 1}. ${esc(p.name)} <small>at ${p.atKm} km</small></label><input id="toll-${i}" type="number" inputmode="decimal" min="0" data-i="${i}" value="${esc(p.rate)}">`).join('')}</div>` : ''}<p class="mute" style="margin:6px 0">${real ? 'These are the real tolls from BlackBuck. To change them, use BlackBuck tolls on the Trips page.' : 'Toll amounts are estimates. After the trip, use BlackBuck tolls on the Trips page to put the real FASTag tolls. The map can miss some plazas.'}</p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${st.from.lat},${st.from.lon}&destination=${st.to.lat},${st.to.lon}">Check in Google Maps</a><br><small class="mute">Road data © OpenStreetMap contributors</small>`;
       box.querySelectorAll('[data-i]').forEach(i => i.oninput = () => { const p = st.plazas[i.dataset.i]; p.rate = n(i.value); p.edited = true; st.tollManual = false; fill(); });
     };
     // Diesel follows the distance until litres or an amount is typed. Clearing a box makes it automatic again.
@@ -492,14 +493,14 @@ const actions = {
         const find = await router; await new Promise(r => setTimeout(r, 30)); if (from !== st.from || to !== st.to || !f.isConnected) return;
         const r = find(from, to); if (!r) throw new Error('none');
         st.line = r.line; st.plazas = r.plazas.map(p => { const k = findPlaza(p); return { ...p, name: k?.name || p.name, rate: k ? n(k.rate) : defaultToll() }; });
-        f.km.value = r.km; f.tollCount.value = st.plazas.length; st.tollManual = false; show(); fill();
+        f.km.value = r.km; if (!real) { f.tollCount.value = st.plazas.length; st.tollManual = false; } show(); fill();
       } catch { box.innerHTML = '<span class="neg">Could not work out this road. Type the distance and tolls below.</span>'; }
     };
     for (const k of ['from', 'to']) {
       const i = f.elements[k], opts = $(`[data-k=${k}]`, f); let wait, pasted = false;
       i.addEventListener('paste', () => { pasted = true; setTimeout(() => { pasted = false; }); });
       i.oninput = e => {
-        if (st[k]) { st[k] = st.line = st.plazas = null; f.km.value = f.tollCount.value = f.tollAmount.value = ''; st.tollManual = false; show(); }
+        if (st[k]) { st[k] = st.line = st.plazas = null; f.km.value = ''; if (!real) { f.tollCount.value = f.tollAmount.value = ''; st.tollManual = false; } show(); }
         const q = i.value.trim(); opts.hidden = q.length < 2; if (opts.hidden) return;
         const draw = (list, note) => {
           opts.innerHTML = list.map((p, x) => { const t = placeText(p), rest = t.slice(p.name.length); return `<button type="button" data-x="${x}">${esc(p.name)}<span class="mute">${esc(rest)}</span></button>`; }).join('') + (note ? `<button type="button" disabled>${note}</button>` : '');
