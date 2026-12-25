@@ -155,7 +155,7 @@ const views = {
   transports: () => transportsView(),
   company: () => companyView(),
   receipts: () => receiptsView(),
-  live: () => pageTop('Live location', 'Your lorries on BlackBuck', '', `<a class="golink" href="https://blackbuck.com/boss/sign-in" target="_blank" rel="noopener noreferrer">Sign in to BlackBuck</a>`) + `<p class="gpsnote gpsup">The green button is for your mobile number and OTP. The box below needs the sharing username and password.</p><iframe class="gps" src="${GPS}" title="BlackBuck live location of your lorries" allow="fullscreen; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe><p class="gpsnote">This box is BlackBuck's own page. Your BGK app does not see or save the password.</p>`,
+  live: () => pageTop('Live location', 'Your lorries on BlackBuck', '', `<a class="golink bbwin" href="https://blackbuck.com/boss/sign-in" target="_blank" rel="noopener noreferrer">Open BlackBuck</a>`) + `<p class="gpsnote gpsup">To use your mobile number and OTP, tap <b>Open BlackBuck</b>. The box below is only for the sharing username and password.</p><iframe class="gps" src="${GPS}" title="BlackBuck live location of your lorries" allow="fullscreen; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe><p class="gpsnote">This box is BlackBuck's own page. Your BGK app does not see or save the password.</p>`,
   finance() {
     const all = loans(), open = all.filter(x => x.s.next), sum = f => all.reduce((a, x) => a + f(x), 0), due = open.map(x => x.s.due).sort()[0], same = open.filter(x => x.s.due === due), total = same.reduce((a, x) => a + n(x.l.emi), 0);
     const history = (l, s) => s.paid.length ? `<details><summary>EMIs paid (${s.paid.length})</summary>${s.paid.map(e => `<div class="row"><span>EMI ${e.emiNo}, paid ${dmy(e.date)}, ${rs(n(e.amount))}</span>${fileButtons('expenses', e)}<button data-do="emi" data-id="${esc(e.id)}">Open</button></div>`).join('')}</details>` : '';
@@ -571,6 +571,16 @@ const actions = {
   },
 };
 $('#main').addEventListener('click', guard(async e => { const b = e.target.closest('[data-do]'); if (b) await actions[b.dataset.do](b.dataset.id); }));
+// BlackBuck's OTP site refuses to be framed, so on a computer it opens as a window laid over this page. Phones, and a blocked window, follow the link.
+let bbWindow = null;
+$('#main').addEventListener('click', e => {
+  if (!e.target.closest('.bbwin') || innerWidth < 1000) return;
+  if (bbWindow && !bbWindow.closed) { e.preventDefault(); return bbWindow.focus(); }
+  const box = $('#main .gps').getBoundingClientRect(), left = Math.round(screenX + box.left), top = Math.round(screenY + outerHeight - innerHeight + 90);
+  bbWindow = window.open('', '_blank', `popup,left=${left},top=${top},width=${Math.round(box.width)},height=${Math.max(500, innerHeight - 110)}`);
+  if (!bbWindow) return;
+  e.preventDefault(); bbWindow.opener = null; bbWindow.location.href = e.target.closest('.bbwin').href;
+});
 $('#main').addEventListener('change', e => { const v = e.target.value, trips = view() === 'trips'; if (e.target.id === 'recmonth') { recMonth = v; render(); } if (e.target.id === 'reclorry') { recLorry = v; render(); } if (e.target.id === 'period') { if (trips) tripPeriod = v; else period = v; render(); } if (e.target.id === 'lorry') { if (trips) tripLorry = v; else lorry = v; render(); } });
 $('#main').addEventListener('submit', guard(async e => { e.preventDefault(); await put('settings', { id: 'main', defaultToll: Number($('#deftoll').value) }); toast('Saved'); }));
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
