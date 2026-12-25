@@ -239,25 +239,18 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 @media(min-width:700px) and (max-width:999px){.htop:has(>.filters){grid-template-columns:1fr auto}.htop:has(>.filters)>div:first-child{grid-column:1/-1}.ttop .htop>.filters{grid-column:1;grid-row:2}}
 .gpsnote.gpsup{margin:0 0 16px;font-size:16px}
 
-/* Load details: facts on top, then expenses, payment and profit */
+/* Load details: one framed box. Cells sit on a line-coloured ground with 1px gaps, so every line meets */
 .tloads .tmore{background:none;padding:6px 0 26px;border-radius:0}
-.tfacts{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:20px 28px;padding:18px 0 22px;border-block:1px solid var(--line)}
-.tmore .tfacts div{display:block;padding:0}.tmore .tfacts dt{max-width:none;font-size:15px}.tmore .tfacts dd{text-align:left;font-weight:600;font-size:18px;line-height:1.35}.tfacts small{display:block;font-weight:400;font-size:15px;color:var(--mute)}
-.tmoney{display:grid;gap:28px;padding-top:22px}.tmore h4{font:700 18px/1.3 var(--head);margin:0 0 8px}.tmore .tot dd{font-size:18px}.tmore .good dd{color:var(--green)}.tmore .due dd{color:#8a5a00}.tmore .bad dd{color:var(--bad)}.tmore .gainrow dd{font-size:26px;line-height:1.2}.tmore .gainrow{align-items:baseline}
-.tmoney summary{cursor:pointer;color:var(--green);font-weight:600;padding:10px 0}
-@container(min-width:560px){.tmoney{grid-template-columns:1fr 1fr;gap:28px 44px}.tmoney section:first-child{grid-row:span 2}}
-@container(min-width:900px){.tmoney{grid-template-columns:1.25fr 1.1fr 1fr}.tmoney section:first-child{grid-row:auto}}
-@media(max-width:699px){.tloads .tmore{padding:4px 0 22px}.tfacts{grid-template-columns:1fr 1fr;gap:16px 18px}}
-@media(max-width:699px){.tloads>li:has(>.tmore:not([hidden]))::before{display:none}}
-.tmoney dd{white-space:nowrap}.tmoney dl div{gap:14px}
-/* Dividing lines between the parts of a load. Lines at the outer edges are cut off by overflow */
-.tfacts{overflow:hidden;overflow:clip;gap:32px 40px;padding:16px 0}.tmore .tfacts div{position:relative}
-.tfacts div::before{content:"";position:absolute;left:-20px;top:-16px;bottom:-16px;width:1px;background:var(--line)}
-.tfacts div::after{content:"";position:absolute;left:-20px;right:-20px;top:-16px;height:1px;background:var(--line)}
-.tmoney{gap:0;padding-top:0}.tmoney section{padding:22px 0}.tmoney section+section{border-top:1px solid var(--line)}
-.tbtns{margin-top:0;border-top:1px solid var(--line);padding-top:20px}
-@container(min-width:560px){.tmoney{gap:0}.tmoney section:first-child{padding-right:26px}.tmoney section+section{padding-left:26px;border-left:1px solid var(--line)}.tmoney section:nth-child(2){border-top:0}}
-@container(min-width:900px){.tmoney section+section{border-top:0}.tmoney section:nth-child(2){padding-right:26px}}
-@media(max-width:699px){.tfacts{gap:28px 32px;padding:14px 0}.tfacts div::before{left:-16px;top:-14px;bottom:-14px}.tfacts div::after{left:-16px;top:-14px}}
-.tfacts div:last-child::after{right:-100cqw}
+.tfacts,.tmoney{display:grid!important;gap:1px;background:var(--line);border:1px solid var(--line);overflow:hidden}
+.tfacts{grid-template-columns:repeat(4,1fr);border-radius:16px 16px 0 0;border-bottom:0}.tmoney{border-radius:0 0 16px 16px}
+.tmore .tfacts div{display:block;padding:16px 22px;background:#fff}.tmore .tfacts dt{max-width:none;font-size:15px}.tmore .tfacts dd{text-align:left;font-weight:600;font-size:18px;line-height:1.35}.tfacts small{display:block;font-weight:400;font-size:15px;color:var(--mute)}
+.tfacts div:last-child:nth-child(4n+1){grid-column:span 4}.tfacts div:last-child:nth-child(4n+2){grid-column:span 3}.tfacts div:last-child:nth-child(4n+3){grid-column:span 2}
+.tmoney{grid-template-columns:1fr 1fr}.tmoney section{margin:0;background:#fff;padding:0 22px 14px}.tmoney section:first-child{grid-row:span 2}
+.tmore .tmoney h4{font:700 17px/1.3 var(--head);margin:0 -22px 8px;padding:11px 22px;background:#f3f7f4;border-bottom:1px solid var(--line)}
+.tmoney dd{white-space:nowrap}.tmoney dl div{gap:14px}.tmore .tmoney .tot{align-items:baseline;margin-top:8px;padding-top:11px}.tmore .tot dd{font-size:18px}
+.tmore .good dd{color:var(--green)}.tmore .due dd{color:#8a5a00}.tmore .bad dd{color:var(--bad)}.tmore .gainrow dd{font-size:26px;line-height:1.2}
+.tmoney summary{cursor:pointer;color:var(--green);font-weight:600;padding:8px 0}.tbtns{margin-top:18px}
+@media(max-width:699px){.tloads .tmore{padding:4px 0 22px}.tloads>li:has(>.tmore:not([hidden]))::before{display:none}
+.tfacts{grid-template-columns:1fr 1fr}.tmore .tfacts div{padding:12px 14px}.tfacts div:last-child:nth-child(n){grid-column:auto}.tfacts div:last-child:nth-child(odd){grid-column:span 2}
+.tmoney{grid-template-columns:1fr}.tmoney section:first-child{grid-row:auto}.tmoney section{padding:0 14px 12px}.tmore .tmoney h4{margin-inline:-14px;padding-inline:14px}}
 
