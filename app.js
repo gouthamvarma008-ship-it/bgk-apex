@@ -341,8 +341,25 @@ async function describe(p) { // fills in the district of a chosen village, or th
   if (p.point) { p.name = a.village || a.town || a.city || a.suburb || a.hamlet || p.name; p.mandal = a.county || ''; p.region = a.state || ''; }
   p.district = (a.state_district || '').replace(/ District$/i, ''); return p;
 }
-function mapPoint(q) { const m = q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || q.match(/(?:^|[=\/( ])(-?\d{1,2}\.\d+)\s*(?:,|%2C)\s*(-?\d{2,3}\.\d+)/i);
-  const lat = Number(m?.[1]), lon = Number(m?.[2]); return m && lat > 6 && lat < 37.5 && lon > 68 && lon < 97.5 ? { name: 'Google Maps point', mandal: lat.toFixed(5) + ' ' + lon.toFixed(5), district: '', region: '', online: true, point: true, lat, lon } : null; }
+// The exact point inside a pasted map link or message: a pin, then coordinates, then degrees, minutes and seconds.
+const inIndia = (lat, lon) => lat > 6 && lat < 37.5 && lon > 68 && lon < 97.5;
+const pinAt = (lat, lon) => ({ name: 'Map point', mandal: lat.toFixed(5) + ' ' + lon.toFixed(5), district: '', region: '', online: true, point: true, lat, lon });
+function mapPoint(q) {
+  try { q = decodeURIComponent(q); } catch {}
+  const pin = [...q.matchAll(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/g)].at(-1), dms = q.match(/(\d{1,2})°\s*(\d{1,2})['′’]\s*([\d.]+)["″”]\s*N[\s,+]*(\d{2,3})°\s*(\d{1,2})['′’]\s*([\d.]+)["″”]\s*E/i);
+  const m = pin || !dms && (q.match(/(?:^|[=\/:( ])(\d{1,2}\.\d+)°?\s*N?\s*,[\s+]*(\d{2,3}\.\d+)/i) || q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/));
+  const [lat, lon] = m ? [+m[1], +m[2]] : dms ? [+dms[1] + dms[2] / 60 + dms[3] / 3600, +dms[4] + dms[5] / 60 + dms[6] / 3600] : full(q) || [];
+  return inIndia(lat, lon) ? pinAt(+lat.toFixed(6), +lon.toFixed(6)) : null;
+}
+// Google's plus codes, like 7J9C5G2W+8Q, or the short 5G2W+8Q with a town name after it.
+const PLUS = '23456789CFGHJMPQRVWX', plusCode = q => q.toUpperCase().match(/(?:^|[^A-Z0-9])((?:[23456789CFGHJMPQRVWX]{4})?[23456789CFGHJMPQRVWX]{4}\+[23456789CFGHJMPQRVWX]{2,3})(?![A-Z0-9])/)?.[1];
+function openCode(code) { const c = code.replace('+', ''); let lat = -90, lon = -180, u = 20; for (let i = 0; i < 10; i += 2) { lat += PLUS.indexOf(c[i]) * u; lon += PLUS.indexOf(c[i + 1]) * u; if (i < 8) u /= 20; } return [lat + u / 2, lon + u / 2]; }
+const full = q => { const c = plusCode(q); return c?.length > 9 ? openCode(c) : null; };
+function nearCode(code, p) { // the short code's point nearest to a town
+  const la = Math.floor((p.lat + 90) / 20), lo = Math.floor((p.lon + 180) / 20), la2 = Math.floor((p.lat + 90) % 20), lo2 = Math.floor((p.lon + 180) % 20);
+  let [lat, lon] = openCode(PLUS[la] + PLUS[lo] + PLUS[la2] + PLUS[lo2] + code); if (lat - p.lat > .5) lat--; else if (p.lat - lat > .5) lat++; if (lon - p.lon > .5) lon--; else if (p.lon - lon > .5) lon++; return [lat, lon];
+}
+const mapLink = q => q.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl|g\.co|maps\.google\.[a-z.]+|(?:www\.)?google\.[a-z.]+\/maps|maps\.apple\.com|maps\.apple)[^\s"'<>]*/i)?.[0];
 
 async function saveCsv(filename, rows) {
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v) && isNaN(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
@@ -406,7 +423,7 @@ const actions = {
   trip(id, back, next) {
     const old = db.trips.find(t => t.id === id), t = structuredClone(old || { id: newId(), added: Date.now(), date: today(), vehicleId: tripLorry || lorries()[0]?.id, plazas: null, ...next });
     const f = form('trip', 'trips', t, old, `<h2>${old ? 'Edit trip' : next ? 'Add next load' : 'Add trip'}</h2>
-<fieldset><div class="wide spots">${['from', 'to'].map(k => `<div class="pick">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type village, mandal or town"')}<div class="opts" data-k="${k}" hidden></div></div>`).join('')}${inp(t, 'material', 'Load material')}</div>
+<fieldset><div class="wide spots">${['from', 'to'].map(k => `<div class="pick">${inp(t, k, k === 'from' ? 'Load location' : 'Unload location', 'text', 'required autocomplete="off" autocorrect="off" placeholder="Type a place or paste a location"')}<p class="pin" data-pin="${k}" hidden></p><div class="opts" data-k="${k}" hidden></div></div>`).join('')}${inp(t, 'material', 'Load material')}</div>
 <div class="wide route"><div id="map" hidden></div><div id="route" aria-live="polite"></div></div>${inp(t, 'date', 'Load date', 'date', 'required')}${inp(t, 'unloadDate', 'Unload date', 'date')}${lorrySel(t.vehicleId)}${inp(t, 'driver', 'Driver name')}<label class="wide">Round<select id="f-round" name="round"></select></label></fieldset>
 <fieldset><legend>Load price</legend>${inp(t, 'tons', 'How many tons', 'number')}${inp(t, 'tonPrice', 'Price per ton (₹)', 'number')}${inp(t, 'freight', 'Total load price (₹)', 'number', 'required')}${inp(t, 'advance', 'Advance taken (₹)', 'number')}<label>Balance amount (₹)<input id="balance" readonly tabindex="-1"></label>${inp(t, 'received', 'Balance received later (₹)', 'number')}</fieldset>
 <fieldset><legend>Diesel</legend>${inp({ mileage: t.mileage || Calc.MILEAGE }, 'mileage', 'Mileage (km per litre)', 'number')}${inp(t, 'dieselLitres', 'Diesel needed (litres)', 'number')}${inp({ dieselRate: t.dieselRate || lastRate() }, 'dieselRate', 'Diesel price per litre (₹)', 'number')}${inp(t, 'diesel', 'Fuel amount (₹)', 'number')}<p class="wide mute" id="dieselsum" aria-live="polite"></p></fieldset>
@@ -425,8 +442,9 @@ const actions = {
     const pairs = a => a ? a.reduce((r, v, i) => (i % 2 ? r.at(-1).push(v) : r.push([v]), r), []) : null;
     const st = back || { from: t.fromGeo || null, to: t.toGeo || null, plazas: t.plazas || null, line: pairs(t.line), tollManual: !!t.tollManual };
     editing.extra = () => ({ st }); editing.files = fileField(f, t.files); const box = $('#route', f);
+    const pins = () => { for (const k of ['from', 'to']) { const el = $(`[data-pin=${k}]`, f), p = st[k]; el.hidden = !p?.pin; el.innerHTML = p?.pin ? `Exact point: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}">See it on the map</a>` : ''; } };
     const show = () => {
-      drawMap($('#map', f), st.from && st.to ? st.line : null, st.plazas);
+      pins(); drawMap($('#map', f), st.from && st.to ? st.line : null, st.plazas);
       if (!st.from || !st.to || !st.line) { box.innerHTML = '<span class="mute">Choose both locations from the list to see the distance and tolls.</span>'; return; }
       box.innerHTML = `<div class="answer"><b>${esc(f.km.value)} km</b><b id="tollnum"></b><b id="tollsum"></b></div>${st.plazas.length ? `<div class="tl">${st.plazas.map((p, i) => `<label for="toll-${i}" style="display:block;color:inherit">${i + 1}. ${esc(p.name)} <small>at ${p.atKm} km</small></label><input id="toll-${i}" type="number" inputmode="decimal" min="0" data-i="${i}" value="${esc(p.rate)}">`).join('')}</div>` : ''}<p class="mute" style="margin:6px 0">Toll amounts are estimates until you type the real FASTag amount. The app remembers it. Type 0 if a plaza takes no toll. The map can miss some plazas.</p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${st.from.lat},${st.from.lon}&destination=${st.to.lat},${st.to.lon}">Check in Google Maps</a><br><small class="mute">Road data © OpenStreetMap contributors</small>`;
       box.querySelectorAll('[data-i]').forEach(i => i.oninput = () => { const p = st.plazas[i.dataset.i]; p.rate = n(i.value); p.edited = true; st.tollManual = false; fill(); });
@@ -457,19 +475,27 @@ const actions = {
       } catch { box.innerHTML = '<span class="neg">Could not work out this road. Type the distance and tolls below.</span>'; }
     };
     for (const k of ['from', 'to']) {
-      const i = f.elements[k], opts = $(`[data-k=${k}]`, f); let wait;
-      i.oninput = () => {
+      const i = f.elements[k], opts = $(`[data-k=${k}]`, f); let wait, pasted = false;
+      i.addEventListener('paste', () => { pasted = true; setTimeout(() => { pasted = false; }); });
+      i.oninput = e => {
         if (st[k]) { st[k] = st.line = st.plazas = null; f.km.value = f.tollCount.value = f.tollAmount.value = ''; st.tollManual = false; show(); }
         const q = i.value.trim(); opts.hidden = q.length < 2; if (opts.hidden) return;
         const draw = (list, note) => {
           opts.innerHTML = list.map((p, x) => { const t = placeText(p), rest = t.slice(p.name.length); return `<button type="button" data-x="${x}">${esc(p.name)}<span class="mute">${esc(rest)}</span></button>`; }).join('') + (note ? `<button type="button" disabled>${note}</button>` : '');
-          opts.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
-            const p = list[b.dataset.x], spot = { lat: p.lat, lon: p.lon }; clearTimeout(wait); i.value = placeText(p); st[k] = spot; opts.hidden = true; i.blur(); calc();
+          const take = async p => {
+            const spot = { lat: p.lat, lon: p.lon, ...(p.point && { pin: true }) }; clearTimeout(wait); i.value = placeText(p); st[k] = spot; opts.hidden = true; i.blur(); calc();
             if (p.online && !p.district) { const was = i.value; try { await describe(p); if (st[k] === spot && i.value === was) i.value = placeText(p); } catch {} }
-          });
+          };
+          opts.querySelectorAll('[data-x]').forEach(b => b.onclick = () => take(list[b.dataset.x])); return take;
         };
-        clearTimeout(wait); const point = mapPoint(q); if (point) return draw([point]);
-        if (/^https?:|goo\.gl/i.test(q)) return draw([], 'This link has no location inside. In Google Maps, hold your finger on the place, copy the numbers (like 17.2001, 80.5473) and paste them here.');
+        clearTimeout(wait); const point = mapPoint(q), link = mapLink(q); if (point) { const take = draw([point]); if (link || pasted || e?.inputType === 'insertFromPaste') take(point); return; } // pasted: used at once
+        const code = plusCode(q);
+        if (code) { // a short plus code needs its town
+          const town = q.slice(q.toUpperCase().indexOf(code) + code.length).replace(/^[\s,]+/, '').split(',')[0].trim(); if (town.length < 3) return draw([], 'Type the town name after this code, like ' + esc(code) + ' Kallur.');
+          draw([], 'Finding ' + esc(town) + '…');
+          wait = setTimeout(async () => { let more = []; try { more = await villages(town); } catch {} if (i.value.trim() !== q || st[k]) return; const seen = [...more, ...places(town)].filter((p, x, a) => a.findIndex(o => near(o, p)) === x).slice(0, 8); draw(seen.map(p => { const [lat, lon] = nearCode(code, p); return { ...pinAt(lat, lon), name: p.name, mandal: p.mandal || p.state || '', region: p.region || '' }; }), seen.length ? '' : 'Town not found. Try another spelling.'); }, 400); return;
+        }
+        if (link || /^https?:/i.test(q)) { draw([], 'This short link does not show the exact point.'); opts.innerHTML = `<div class="linkhelp"><b>One more step for this link</b><p>The exact point is hidden inside it.</p>${link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(link)}">Open the link</a>` : ''}<p><b>On the phone:</b> hold your finger on the red pin. Copy the numbers, like 17.2001, 80.5473.</p><p><b>On the computer:</b> copy the long address at the top of the map page.</p><p>Then paste it in this box.</p></div>`; return; }
         const own = places(q); draw(own.filter(o => o.city), 'Searching villages…');
         wait = setTimeout(async () => {
           let more = [], bad = false; try { more = await villages(q); } catch { bad = true; } if (i.value.trim() !== q || st[k]) return;
@@ -478,7 +504,7 @@ const actions = {
           draw(list, bad ? (list.length ? '' : 'No town found. Check the internet, or try the nearest bigger town.') : list.length ? '' : 'Not found. Try another spelling, or paste the numbers from Google Maps (hold your finger on the place to see them).');
         }, 400);
       };
-      i.closest('.pick').addEventListener('focusout', () => setTimeout(() => { if (!i.closest('.pick')?.contains(document.activeElement)) opts.hidden = true; }, 250));
+      i.closest('.pick').addEventListener('focusout', () => setTimeout(() => { if (!i.closest('.pick')?.contains(document.activeElement) && !$('.linkhelp', opts)) opts.hidden = true; }, 250));
     }
     for (const k of ['tons', 'tonPrice']) f.elements[k].addEventListener('input', () => { const a = n(f.tons.value) * n(f.tonPrice.value); if (a > 0) f.freight.value = Math.round(a); }); // the total can still be typed by hand
     f.tollAmount.addEventListener('input', () => { st.tollManual = true; });

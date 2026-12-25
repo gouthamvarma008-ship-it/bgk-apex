@@ -200,3 +200,6 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .tacts .full{grid-column:1/-1}
 @media(min-width:700px){.rhead{padding:24px 28px}.rhead .cash{grid-template-columns:repeat(4,1fr)}.run,.rfoot{padding-inline:28px}}
 
+.pin{margin:6px 0 0;color:var(--green);font-size:15px}.pin a{white-space:nowrap}.linkhelp{padding:14px 16px}.linkhelp p{margin:8px 0}.linkhelp .btn{text-decoration:none}
+.spots{align-items:start}
+
