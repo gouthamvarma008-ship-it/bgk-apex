@@ -250,4 +250,14 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 @media(max-width:699px){.tloads .tmore{padding:4px 0 22px}.tfacts{grid-template-columns:1fr 1fr;gap:16px 18px}}
 @media(max-width:699px){.tloads>li:has(>.tmore:not([hidden]))::before{display:none}}
 .tmoney dd{white-space:nowrap}.tmoney dl div{gap:14px}
+/* Dividing lines between the parts of a load. Lines at the outer edges are cut off by overflow */
+.tfacts{overflow:hidden;overflow:clip;gap:32px 40px;padding:16px 0}.tmore .tfacts div{position:relative}
+.tfacts div::before{content:"";position:absolute;left:-20px;top:-16px;bottom:-16px;width:1px;background:var(--line)}
+.tfacts div::after{content:"";position:absolute;left:-20px;right:-20px;top:-16px;height:1px;background:var(--line)}
+.tmoney{gap:0;padding-top:0}.tmoney section{padding:22px 0}.tmoney section+section{border-top:1px solid var(--line)}
+.tbtns{margin-top:0;border-top:1px solid var(--line);padding-top:20px}
+@container(min-width:560px){.tmoney{gap:0}.tmoney section:first-child{padding-right:26px}.tmoney section+section{padding-left:26px;border-left:1px solid var(--line)}.tmoney section:nth-child(2){border-top:0}}
+@container(min-width:900px){.tmoney section+section{border-top:0}.tmoney section:nth-child(2){padding-right:26px}}
+@media(max-width:699px){.tfacts{gap:28px 32px;padding:14px 0}.tfacts div::before{left:-16px;top:-14px;bottom:-14px}.tfacts div::after{left:-16px;top:-14px}}
+.tfacts div:last-child::after{right:-100cqw}
 
