@@ -265,3 +265,8 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .rpick button span{text-align:right}.rpick button small{grid-column:1/-1;color:var(--mute)}.rpick button[aria-pressed=true]{border-color:#1f6fd0;background:#eef5fd}
 @media(min-width:1000px){.route #map{height:480px;position:sticky;top:12px;align-self:start}}
 
+/* Delete a whole trip */
+.rhead .deltrip{justify-self:start;border-radius:999px;border-color:transparent;background:#fbeeec;color:var(--bad)}.rhead .deltrip:hover,.tacts button.del:not(.main):hover{background:#f6deda}.tacts button.del:not(.main){background:#fbeeec;color:var(--bad)}
+@media(max-width:699px){.rhead .deltrip{order:1}}
+@media(min-width:700px){.rhead{padding-right:210px}.rhead .cash{margin-right:-182px}.rhead .deltrip{position:absolute;right:76px;top:20px}}
+
