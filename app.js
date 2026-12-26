@@ -2,7 +2,7 @@
 const CATS = ['Service', 'Mechanic', 'Spare parts', 'Engine oil', 'Tyres', 'National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate', 'Lorry loan EMI', 'Other'];
 const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate'];
 const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
-const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports', 'company', 'gps'];
+const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports', 'company', 'gps', 'spots'];
 const db = Object.fromEntries(COLS.map(c => [c, []]));
 let store = null, loaded = false, period = 'month', lorry = '', tripPeriod = 'all', tripLorry = '', towns = [], router = null, roads = null, editing = null;
 const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
@@ -356,6 +356,9 @@ function search(q) { const out = [];
 
 // Villages with their mandal and district, from the free OpenStreetMap search. Only the typed place is sent out.
 // Where websites are not allowed the built-in town list is used alone.
+// Exact points the owner saved, such as a loading yard. They are for every lorry and come first in the list.
+const savedSpots = q => { const w = q.toLowerCase().split(/[ ,]+/).filter(Boolean); return db.spots.filter(p => w.every(x => (p.name + ' ' + p.text).toLowerCase().includes(x))).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 6).map(p => ({ ...p, saved: true, point: true })); };
+const spotAt = p => db.spots.find(s => gap(s.lat, s.lon, p.lat, p.lon) < 60);
 const near = (a, b) => Math.hypot(a.lat - b.lat, a.lon - b.lon) < .05;
 const getJson = async url => { const x = await fetch(url, { signal: AbortSignal.timeout(9000) }); if (!x.ok) throw new Error('map'); return x.json(); };
 const stem = w => w.toLowerCase().replace(/[^a-z]/g, '').replace(/(.{3})u$/, '$1');
@@ -369,7 +372,7 @@ async function villages(q) {
     if (!out.some(o => o.name === x.name && near(o, x))) out.push(x); }
   return out.map((x, i) => [stem(x.name) === first ? 0 : stem(x.name).startsWith(first) ? 1 : 2, i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
 }
-const placeText = p => p.online ? [...new Set([p.name, p.mandal, p.district, p.region].filter(Boolean))].join(', ') : p.name + (p.state ? ', ' + p.state : '');
+const placeText = p => p.saved ? p.text : p.online ? [...new Set([p.name, p.mandal, p.district, p.region].filter(Boolean))].join(', ') : p.name + (p.state ? ', ' + p.state : '');
 async function describe(p) { // fills in the district of a chosen village, or the whole name of a map point
   const a = (await getJson('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=en&lat=' + p.lat + '&lon=' + p.lon)).address || {};
   if (p.point) { p.name = a.village || a.town || a.city || a.suburb || a.hamlet || p.name; p.mandal = a.county || ''; p.region = a.state || ''; }
@@ -458,6 +461,7 @@ const actions = {
     const f = form('expense', 'expenses', e, old, `<h2>${old ? 'Edit' : 'Add'} expense</h2><fieldset><label>Type<select id="f-category" name="category">${CATS.filter(c => c !== 'Lorry loan EMI' || c === e.category).map(c => opt(c, c, e.category)).join('')}</select></label>${lorrySel(e.vehicleId, true)}${inp(e, 'amount', 'Amount (₹)', 'number', 'required')}${inp(e, 'date', 'Date', 'date', 'required')}<label id="vu" class="wide">Valid until<input id="f-validUntil" name="validUntil" type="date" value="${esc(e.validUntil)}"></label>${inp(e, 'shop', 'Shop or mechanic')}${inp(e, 'shopPhone', 'Phone', 'tel')}<label class="wide">Details<input id="f-note" name="note" value="${esc(e.note)}" placeholder="Part name, km reading, bill number"></label>${filesHtml('Add bill photo or PDF')}</fieldset>${foot(old)}`, 'expense', o => ({ ...o, validUntil: DOCS.includes(o.category) ? o.validUntil : '' }));
     editing.files = fileField(f, e.files); const t = () => $('#vu', f).hidden = !DOCS.includes(f.category.value); f.category.onchange = t; t(); return f;
   },
+  async delspot(id) { const p = db.spots.find(x => x.id === id); if (p && await ask('Delete the saved point ' + p.name + '? Your trips do not change.', 'Delete')) { await drop('spots', id); render(); toast('Point deleted'); } },
   gpsmap(name) { gpsPick = name; render(); if (!wide.matches) $('.gmap')?.scrollIntoView({ block: 'center' }); },
   async deltrip(id) {
     const loads = loadsOf(id), files = loads.flatMap(t => t.files || []); if (!loads.length) return;
@@ -493,7 +497,12 @@ const actions = {
     const st = back || { from: t.fromGeo || null, to: t.toGeo || null, plazas: t.plazas || null, line: pairs(t.line), tollManual: !!t.tollManual };
     editing.extra = () => ({ st }); editing.files = fileField(f, t.files); const box = $('#route', f);
     const real = !!t.fastag?.length; if (real) { st.tollManual = true; f.tollAmount.readOnly = f.tollCount.readOnly = true; }
-    const pins = () => { for (const k of ['from', 'to']) { const el = $(`[data-pin=${k}]`, f), p = st[k]; el.hidden = !p?.pin; el.innerHTML = p?.pin ? `Exact point: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}">See it on the map</a>` : ''; } };
+    const pins = () => { for (const k of ['from', 'to']) { const el = $(`[data-pin=${k}]`, f), p = st[k]; el.hidden = !p?.pin; const kept = p?.pin && spotAt(p); el.innerHTML = p?.pin ? `${kept ? `<b>${esc(kept.name)}</b>. ` : ''}Exact point: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}">See it on the map</a>${kept ? '' : ` <button type="button" data-keep="${k}">Save this point</button>`}` : ''; const b = $('[data-keep]', el); if (b) b.onclick = () => keepSpot(k, el); } };
+    const keepSpot = (k, el) => {
+      const p = st[k], text = f.elements[k].value; el.innerHTML = '<label>Name for this point<input maxlength="60" autocomplete="off"></label><button type="button" class="main">Save point</button>'; const box = $('input', el); box.value = short(text) + (k === 'from' ? ' loading point' : ' unloading point');
+      const save = guard(async () => { const name = box.value.trim(); if (!name) throw new Error('Type a name for this point.'); if (st[k] !== p) return pins(); await put('spots', { id: newId(), name, text, lat: p.lat, lon: p.lon }); pins(); toast('Point saved'); });
+      $('button', el).onclick = save; box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }; box.focus(); box.select();
+    };
     const show = () => {
       const all = st.routes || []; pins(); drawMap($('#map', f), st.from && st.to ? st.line : null, st.plazas, all, st.pick, choose);
       if (!st.from || !st.to || !st.line) { box.innerHTML = '<span class="mute">Choose both locations from the list to see the distance and tolls.</span>'; return; }
@@ -543,18 +552,19 @@ const actions = {
     };
     for (const k of ['from', 'to']) {
       const i = f.elements[k], opts = $(`[data-k=${k}]`, f); let wait, pasted = false;
+      const draw = (list, note) => {
+        opts.innerHTML = list.map((p, x) => { if (p.saved) return `<button type="button" class="mine" data-x="${x}"><b>${esc(p.name)}</b><span class="mute">${esc(p.text)}</span><small>Saved point</small></button>`; const t = placeText(p), rest = t.slice(p.name.length); return `<button type="button" data-x="${x}">${esc(p.name)}<span class="mute">${esc(rest)}</span></button>`; }).join('') + (note ? `<button type="button" disabled>${note}</button>` : '');
+        const take = async p => {
+          const spot = { lat: p.lat, lon: p.lon, ...(p.point && { pin: true }) }; clearTimeout(wait); i.value = placeText(p); st[k] = spot; opts.hidden = true; i.blur(); calc();
+          if (p.online && !p.district) { const was = i.value; try { await describe(p); if (st[k] === spot && i.value === was) i.value = placeText(p); } catch {} }
+        };
+        opts.querySelectorAll('[data-x]').forEach(b => b.onclick = () => take(list[b.dataset.x])); return take;
+      };
+      if (k === 'from') i.addEventListener('focus', () => { if (i.value || !db.spots.length) return; opts.hidden = false; draw(savedSpots('')); });
       i.addEventListener('paste', () => { pasted = true; setTimeout(() => { pasted = false; }); });
       i.oninput = e => {
         if (st[k]) { st[k] = st.line = st.plazas = st.routes = null; f.km.value = ''; if (!real) { f.tollCount.value = f.tollAmount.value = ''; st.tollManual = false; } show(); }
-        const q = i.value.trim(); opts.hidden = q.length < 2; if (opts.hidden) return;
-        const draw = (list, note) => {
-          opts.innerHTML = list.map((p, x) => { const t = placeText(p), rest = t.slice(p.name.length); return `<button type="button" data-x="${x}">${esc(p.name)}<span class="mute">${esc(rest)}</span></button>`; }).join('') + (note ? `<button type="button" disabled>${note}</button>` : '');
-          const take = async p => {
-            const spot = { lat: p.lat, lon: p.lon, ...(p.point && { pin: true }) }; clearTimeout(wait); i.value = placeText(p); st[k] = spot; opts.hidden = true; i.blur(); calc();
-            if (p.online && !p.district) { const was = i.value; try { await describe(p); if (st[k] === spot && i.value === was) i.value = placeText(p); } catch {} }
-          };
-          opts.querySelectorAll('[data-x]').forEach(b => b.onclick = () => take(list[b.dataset.x])); return take;
-        };
+        const q = i.value.trim(); opts.hidden = q.length < 2; if (!q && k === 'from' && db.spots.length) { clearTimeout(wait); opts.hidden = false; draw(savedSpots('')); } if (q.length < 2) return;
         clearTimeout(wait); const point = mapPoint(q), link = mapLink(q); if (point) { const take = draw([point]); if (link || pasted || e?.inputType === 'insertFromPaste') take(point); return; } // pasted: used at once
         const code = plusCode(q);
         if (code) { // a short plus code needs its town
@@ -568,11 +578,11 @@ const actions = {
           const take = draw([], 'Opening the link to find the exact point…');
           wait = setTimeout(async () => { let p = null; try { p = await openShort(link.replace(/^http:/i, 'https:')); } catch {} if (i.value.trim() !== q || st[k] || !f.isConnected) return; p?.point ? take(p) : byHand(p?.name); }, 300); return;
         }
-        const own = places(q); draw(own.filter(o => o.city), 'Searching villages…');
+        const own = places(q), mine = savedSpots(q); draw([...mine, ...own.filter(o => o.city)], 'Searching villages…');
         wait = setTimeout(async () => {
           let more = [], bad = false; try { more = await villages(q); } catch { bad = true; } if (i.value.trim() !== q || st[k]) return;
           const rest = own.filter(o => { const same = more.find(m => stem(m.name) === stem(o.name) && near(m, o)); if (same) same.district = (o.state || '').split(', ').slice(0, -1).join(', '); return !same; });
-          const big = rest.filter(o => o.city), small = rest.filter(o => !o.city), list = [...big, ...more.slice(0, 10), ...small].slice(0, 12);
+          const big = rest.filter(o => o.city), small = rest.filter(o => !o.city), list = [...mine, ...big, ...more.slice(0, 10), ...small].slice(0, 12);
           draw(list, bad ? (list.length ? '' : 'No town found. Check the internet, or try the nearest bigger town.') : list.length ? '' : 'Not found. Try another spelling, or paste the numbers from Google Maps (hold your finger on the place to see them).');
         }, 400);
       };

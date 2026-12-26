@@ -275,3 +275,9 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .leg::after{content:"";position:absolute;right:0;bottom:-6px;width:8px;height:8px;border:solid var(--green);border-width:2px 2px 0 0;transform:rotate(45deg)}.leg.bare{border-bottom-style:dashed;border-color:#8a968f}.leg.bare::after{border-color:#8a968f}.leg.bare small{color:var(--mute)}
 @media(max-width:699px){.chain{display:grid;justify-items:start;row-gap:4px}.leg{min-width:0;margin:0 0 0 8px;padding:7px 0 7px 18px;border-bottom:0;border-left:2px solid var(--green)}.leg.bare{border-left-style:dashed}.leg::after{right:auto;left:-6px;bottom:1px;transform:rotate(135deg)}}
 
+/* Saved exact points */
+.opts .mine{background:#f0f7f2}.opts .mine b{display:block}.opts .mine small{display:block;color:var(--green);font-weight:600}.opts .mine .mute{margin:0}
+.pin button{min-height:36px;padding:4px 14px;margin:6px 0 0;border-radius:999px;color:var(--green);font-weight:600}.pin button.main{color:#fff;margin-top:8px}
+.spots{list-style:none;margin:0 0 12px;padding:0}.spots li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.spots li div{flex:1 1 260px}.spots p{margin:0}.spots .btn,.spots button{border-radius:999px}#spots .panel{margin-bottom:16px}
+.opts button,.opts .mine{border-radius:0}.spots a{color:var(--green);font-weight:600;padding:8px 4px}
+
