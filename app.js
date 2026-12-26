@@ -77,6 +77,11 @@ async function findRuns() {
     if (view() === 'trips' && !dlg.open) return render();
   }
 }
+// The places of a round with the km between them. A drive to the next load place without a load is marked empty.
+function chain(loads) {
+  const place = x => `<span class="stop">${esc(x)}</span>`, leg = (km, empty) => `<span class="leg${empty ? ' bare' : ''}"><small>${[km > 0 && km.toLocaleString('en-IN') + ' km', empty && 'empty'].filter(Boolean).join(' ')}</small></span>`;
+  return loads.map((t, i) => { const from = short(t.from), prev = i && loads[i - 1], moved = prev && short(prev.to) !== from; return (moved ? leg(emptyRuns.get(emptyRun(prev, t)) || 0, true) : '') + (!i || moved ? place(from) : '') + leg(n(t.km)) + place(short(t.to)); }).join('');
+}
 // The down arrow on a round or a load. What is open stays open while the app is in use.
 const unfolded = new Set();
 const arrow = (key, what) => `<button class="fold" data-do="unfold" data-id="${esc(key)}" aria-expanded="${unfolded.has(key)}" aria-label="Full details of ${esc(what)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
@@ -99,7 +104,7 @@ function roundCard(id) {
   const km = sum(t => n(t.km)), runs = loads.slice(1).map((t, i) => emptyRun(loads[i], t)), empty = runs.reduce((a, k) => a + (emptyRuns.get(k) || 0), 0), litres = Calc.litres(empty, last.mileage || Calc.MILEAGE);
   const cell = (k, v, c = '') => `<p class="${c}"><span>${k}</span><b>${v}</b></p>`;
   return `<article class="round"><div class="rhead"><div><p class="when">${plate(last.vehicleId)}<span>${dmy(loads[0].date)}${end > loads[0].date ? ' to ' + dmy(end) : ''}</span><span>${loads.length} loads</span></p>
-<h3 class="chain">${stops(loads).map(x => `<span>${esc(x)}</span>`).join('')}</h3></div>${arrow(key, stops(loads).join(', '))}<button class="del deltrip" data-do="deltrip" data-id="${esc(id)}">Delete trip</button>
+<h3 class="chain">${chain(loads)}</h3></div>${arrow(key, stops(loads).join(', '))}<button class="del deltrip" data-do="deltrip" data-id="${esc(id)}">Delete trip</button>
 <div class="cash">${cell('Load price', rs(sum(t => n(t.freight))))}${cell('Expenses', rs(sum(Calc.tripCost)))}${due > 0 ? cell('Balance', rs(due), 'owed') : cell('Balance', 'Paid', 'won')}${cell(gain < 0 ? 'Round loss' : 'Round profit', rs(Math.abs(gain)), gain < 0 ? 'loss' : 'won')}</div></div>
 <div class="rbody" ${open ? '' : 'hidden'}><ol>${loads.map((t, i) => (i && runs[i - 1] ? `<li class="run" data-run="${esc(runs[i - 1])}">Empty from ${esc(short(loads[i - 1].to))} to ${esc(short(t.from))}${emptyRuns.get(runs[i - 1]) ? ', ' + emptyRuns.get(runs[i - 1]) + ' km' : ''}</li>` : '') + '<li>' + tripCard(t, i + 1) + '</li>').join('')}</ol>
 <div class="rfoot"><p>${km.toLocaleString('en-IN')} km with load${empty ? `, ${empty.toLocaleString('en-IN')} km empty. Diesel for the empty km, about ${rs(Calc.dieselCost(litres, last.dieselRate || lastRate()))}, is not in the expenses.` : ''}</p><button class="main" data-do="nextload" data-id="${esc(last.id)}">Add next load</button></div></div></article>`;
