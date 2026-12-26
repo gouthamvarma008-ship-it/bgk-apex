@@ -2,7 +2,7 @@
 const CATS = ['Service', 'Mechanic', 'Spare parts', 'Engine oil', 'Tyres', 'National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate', 'Lorry loan EMI', 'Other'];
 const DOCS = ['National permit', 'Insurance', 'Road tax', 'Fitness certificate', 'Pollution certificate'];
 const PAPERS = ['National permit', 'Insurance', 'Road tax', 'RC copy', 'Fitness certificate', 'Pollution certificate'];
-const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports', 'company', 'gps', 'spots'];
+const COLS = ['vehicles', 'trips', 'expenses', 'plazas', 'settings', 'papers', 'loans', 'drivers', 'attendance', 'transports', 'company', 'gps', 'spots', 'paths'];
 const db = Object.fromEntries(COLS.map(c => [c, []]));
 let store = null, loaded = false, period = 'month', lorry = '', tripPeriod = 'all', tripLorry = '', towns = [], router = null, roads = null, editing = null;
 const $ = (s, el = document) => el.querySelector(s), dlg = $('#dlg');
@@ -328,17 +328,29 @@ function drawMap(el, line, plazas, all = [], pick = 0, choose) {
   const X = lo => +(W / 2 + (lo - cx) * k).toFixed(1), Y = la => +(H / 2 - (my(la) - cy) * k).toFixed(1), on = (lo, la, m = 0) => { const x = X(lo), y = Y(la); return x > -m && x < W + m && y > -m && y < H + m; };
   let path = ''; if (roads) for (const l of roads.lines(k > 150 ? 2 : 1)) if (l.some(p => on(p[1], p[0], 40))) path += 'M' + l.map(p => X(p[1]) + ' ' + Y(p[0])).join('L');
   const boxes = [], ends = [[line[0], 'Load', '#0b5a3c'], [line.at(-1), 'Unload', '#b3261e']]; ends.forEach(([p]) => boxes.push([X(p[0]), Y(p[1])]));
-  const tags = all.length > 1 ? all.map((r, i) => { const p = apart(all, i), x = Math.max(44, Math.min(W - 44, X(p[0]))), y = Y(p[1]); boxes.push([x, y]); return `<g data-route="${i}" class="rtag${i === pick ? ' on' : ''}"><rect x="${x - 36}" y="${y - 14}" width="72" height="28" rx="14"/><text x="${x}" y="${y + 5}">Route ${i + 1}</text></g>`; }).join('') : '';
+  const tags = all.length > 1 ? all.map((r, i) => { const p = apart(all, i), x = Math.max(44, Math.min(W - 44, X(p[0]))), y = Y(p[1]); boxes.push([x, y]); return `<g data-route="${i}" class="rtag${i === pick ? ' on' : ''}"><rect x="${x - 36}" y="${y - 14}" width="72" height="28" rx="14"/><text x="${x}" y="${y + 5}">${esc(r.label || 'Route ' + (i + 1))}</text></g>`; }).join('') : '';
   const label = towns.filter(t => (t.city || k > 150) && on(t.lon, t.lat, -20)).sort((a, b) => b.city - a.city).filter(t => { const x = X(t.lon), y = Y(t.lat); if (boxes.some(b => Math.abs(b[0] - x) < 74 && Math.abs(b[1] - y) < 26)) return false; boxes.push([x, y]); return boxes.length < 22; }).map(t => `<text x="${X(t.lon)}" y="${Y(t.lat)}">${esc(t.name)}</text>`).join('');
   const draw = l => l.map(p => X(p[0]) + ',' + Y(p[1])).join(' '), pts = draw(line), spots = [];
   const others = all.map((r, i) => i === pick ? '' : `<g data-route="${i}" class="other"><polyline points="${draw(r.line)}" stroke="#fff" stroke-width="7"/><polyline points="${draw(r.line)}" stroke="#8496a3" stroke-width="4"/><polyline points="${draw(r.line)}" stroke="transparent" stroke-width="24"/></g>`).join('');
   el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Map of the route with toll plazas"><path d="${path}" stroke="#d9cfae" stroke-width="1.6"/>${label}${others}<polyline points="${pts}" stroke="#fff" stroke-width="8"/><polyline points="${pts}" stroke="#257de0" stroke-width="4.5"/>${(plazas || []).map((p, i) => { const x = X(p.lon), y = Y(p.lat); if (spots.some(q => Math.hypot(q[0] - x, q[1] - y) < 18)) return `<circle cx="${x}" cy="${y}" r="3.5" fill="#f7c61b" stroke="#111"/>`; spots.push([x, y]); return `<circle cx="${x}" cy="${y}" r="9.5" fill="#f7c61b" stroke="#111" stroke-width="1.4"/><text class="t" x="${x}" y="${y + 4}">${i + 1}</text>`; }).join('')}${ends.map(([p, t, c]) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="8" fill="${c}" stroke="#fff" stroke-width="3"/><text class="e" x="${X(p[0])}" y="${Y(p[1]) - 13}">${t}</text>`).join('')}${tags}</svg>`;
   if (choose) el.querySelectorAll('[data-route]').forEach(g => g.onclick = () => choose(+g.dataset.route));
 }
+// Roads the owner fixed for a journey, with their real tolls. One is offered first when both ends are close to it.
+const twos = a => { const o = []; for (let i = 0; i + 1 < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
+const pathFor = (from, to) => db.paths.map(p => ({ p, d: Math.max(gap(p.from.lat, p.from.lon, from.lat, from.lon), gap(p.to.lat, p.to.lon, to.lat, to.lon)) })).filter(x => x.d < Math.min(20000, x.p.km * 60)).sort((a, b) => a.d - b.d)[0]?.p;
+function sameRoad(line, own) { // most of this line runs within 2 km of the owner's road
+  const k = Math.cos(line[0][1] * Math.PI / 180), close = line.filter(([x, y]) => own.some((b, j) => { if (!j) return false; const a = own[j - 1], ax = (a[0] - x) * k, ay = a[1] - y, dx = (b[0] - a[0]) * k, dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0; return Math.hypot(ax + t * dx, ay + t * dy) * 111195 < 2000; })).length;
+  return close > .85 * line.length;
+}
+function ways(find, from, to, rated) {
+  const p = pathFor(from, to), own = p && { own: p.id, km: p.km, plazas: structuredClone(p.plazas || []), line: twos(p.line) }, all = find.choices(from, to).map(rated);
+  return own ? [own, ...all.filter(r => !sameRoad(r.line, own.line))].slice(0, 3) : all;
+}
 // The point of route i that is farthest from the other routes, where its name is written on the map.
 function apart(all, i) { const rest = all.filter((_, j) => j !== i).flatMap(r => r.line.filter((_, k) => k % 3 === 0)); let best = -1, at = all[i].line[all[i].line.length >> 1]; if (rest.length) for (const p of all[i].line) { let m = Infinity; for (const q of rest) m = Math.min(m, Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1])); if (m > best) { best = m; at = p; } } return at; }
 // Names each route by the towns it passes, first those the other routes do not pass.
 function nameRoutes(all) {
+  let count = 0; for (const r of all) r.label = r.own ? 'Your road' : 'Route ' + ++count;
   const pass = all.map(r => { const a = r.line[0], z = r.line.at(-1); return towns.filter(t => t.city).map(t => { let m = Infinity, at = 0; r.line.forEach((p, j) => { const d = gap(p[1], p[0], t.lat, t.lon); if (d < m) { m = d; at = j; } }); return { name: t.name, m, at, end: Math.min(gap(a[1], a[0], t.lat, t.lon), gap(z[1], z[0], t.lat, t.lon)) }; }).filter(t => t.m < 9000 && t.end > 20000); });
   all.forEach((r, i) => { const own = pass[i].filter(t => !pass.some((o, j) => j !== i && o.some(x => x.name === t.name))), pickFrom = l => l.length > 3 ? [l[0], l[l.length >> 1], l.at(-1)] : l, few = pickFrom(own), more = pass[i].filter(t => !own.includes(t)); while (few.length < 2 && more.length) few.push(more.splice(more.length >> 1, 1)[0]); r.via = few.sort((x, y) => x.at - y.at).map(t => t.name).join(', '); });
   return all;
@@ -507,7 +519,10 @@ const actions = {
       const all = st.routes || []; pins(); drawMap($('#map', f), st.from && st.to ? st.line : null, st.plazas, all, st.pick, choose);
       if (!st.from || !st.to || !st.line) { box.innerHTML = '<span class="mute">Choose both locations from the list to see the distance and tolls.</span>'; return; }
       const sel = all[st.pick], mid = all.length > 1 && apart(all, st.pick);
-      box.innerHTML = `${all.length > 1 ? `<div class="rpick" role="group" aria-label="Choose the road"><p><b>Choose the road your lorry takes</b></p>${all.map((r, i) => `<button type="button" data-pick="${i}" aria-pressed="${r === sel}"><b>Route ${i + 1}</b><span>${r.km} km, ${r.plazas.length} ${r.plazas.length === 1 ? 'toll' : 'tolls'}</span>${r.via ? `<small>Through ${esc(r.via)}</small>` : ''}</button>`).join('')}</div>` : ''}<div class="answer"><b>${esc(f.km.value)} km</b><b id="tollnum"></b><b id="tollsum"></b></div>${real ? tollList(t) : st.plazas.length ? `<div class="tl">${st.plazas.map((p, i) => `<label for="toll-${i}" style="display:block;color:inherit">${i + 1}. ${esc(p.name)} <small>at ${p.atKm} km</small></label><input id="toll-${i}" type="number" inputmode="decimal" min="0" data-i="${i}" value="${esc(p.rate)}">`).join('')}</div>` : ''}<p class="mute" style="margin:6px 0">${real ? 'These are the real tolls from BlackBuck. To change them, use BlackBuck tolls on the Trips page.' : 'Toll amounts are estimates. After the trip, use BlackBuck tolls on the Trips page to put the real FASTag tolls. The map can miss some plazas.'}</p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${st.from.lat},${st.from.lon}&destination=${st.to.lat},${st.to.lon}${mid ? `&waypoints=${mid[1]},${mid[0]}` : ''}">Check in Google Maps</a><br><small class="mute">Road data © OpenStreetMap contributors</small>`;
+      box.innerHTML = `${all.length > 1 ? `<div class="rpick" role="group" aria-label="Choose the road"><p><b>Choose the road your lorry takes</b></p>${all.map((r, i) => `<button type="button" data-pick="${i}" aria-pressed="${r === sel}"><b>${r.label}</b><span>${r.km} km, ${r.plazas.length} ${r.plazas.length === 1 ? 'toll' : 'tolls'}</span>${r.via ? `<small>Through ${esc(r.via)}</small>` : ''}</button>`).join('')}</div>` : ''}${sel ? `<p class="fixroad">${sel.own ? 'This road and its tolls are saved for this journey, for every lorry. <button type="button" data-unfix>Remove saved road</button>' : '<button type="button" data-fix>Always use this road</button>'}</p>` : ''}<div class="answer"><b>${esc(f.km.value)} km</b><b id="tollnum"></b><b id="tollsum"></b></div>${real ? tollList(t) : st.plazas.length ? `<div class="tl">${st.plazas.map((p, i) => `<label for="toll-${i}" style="display:block;color:inherit">${i + 1}. ${esc(p.name)} <small>at ${p.atKm} km</small></label><input id="toll-${i}" type="number" inputmode="decimal" min="0" data-i="${i}" value="${esc(p.rate)}">`).join('')}</div>` : ''}<p class="mute" style="margin:6px 0">${real ? 'These are the real tolls from BlackBuck. To change them, use BlackBuck tolls on the Trips page.' : 'Toll amounts are estimates. After the trip, use BlackBuck tolls on the Trips page to put the real FASTag tolls. The map can miss some plazas.'}</p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${st.from.lat},${st.from.lon}&destination=${st.to.lat},${st.to.lon}${mid ? `&waypoints=${mid[1]},${mid[0]}` : ''}">Check in Google Maps</a><br><small class="mute">Road data © OpenStreetMap contributors</small>`;
+      const fix = $('[data-fix]', box), unfix = $('[data-unfix]', box);
+      if (fix) fix.onclick = guard(async () => { const old = pathFor(st.from, st.to), r = st.routes[st.pick], id = old?.id || newId(), { from, to } = st; await put('paths', { id, name: short(f.from.value) + ' to ' + short(f.to.value), from: { lat: from.lat, lon: from.lon }, to: { lat: to.lat, lon: to.lon }, km: n(f.km.value), line: r.line.flat(), plazas: st.plazas.map(({ edited, ...p }) => p) }); for (const x of st.routes) delete x.own; r.own = id; nameRoutes(st.routes); show(); totals(); toast('Road saved for this journey'); });
+      if (unfix) unfix.onclick = guard(async () => { const id = st.routes[st.pick].own; if (!await ask('Stop offering this road for this journey? Saved trips do not change.', 'Remove')) return; await drop('paths', id); for (const x of st.routes) if (x.own === id) delete x.own; nameRoutes(st.routes); show(); totals(); toast('Saved road removed'); });
       box.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { choose(+b.dataset.pick); $(`[data-pick="${b.dataset.pick}"]`, box)?.focus(); });
       box.querySelectorAll('[data-i]').forEach(i => i.oninput = () => { const p = st.plazas[i.dataset.i]; p.rate = n(i.value); p.edited = true; st.tollManual = false; fill(); });
     };
@@ -537,15 +552,15 @@ const actions = {
     const offer = async () => {
       const { from, to, line } = st; try {
         const find = await router; await new Promise(r => setTimeout(r, 60)); if (line !== st.line || !f.isConnected || st.routes) return;
-        const all = find.choices(from, to).map(rated), mine = { km: n(f.km.value), plazas: st.plazas || [], line }, i = all.findIndex(r => r.km === mine.km && r.plazas.length === mine.plazas.length);
-        if (i >= 0) all[i] = mine; else { all.unshift(mine); all.length = Math.min(all.length, 3); } st.routes = nameRoutes(all); st.pick = Math.max(i, 0); show(); totals();
+        const all = ways(find, from, to, rated), mine = { km: n(f.km.value), plazas: st.plazas || [], line }, i = all.findIndex(r => r.km === mine.km && r.plazas.length === mine.plazas.length);
+        if (i >= 0) all[i] = { ...all[i], ...mine }; else { all.unshift(mine); all.length = Math.min(all.length, 3); } st.routes = nameRoutes(all); st.pick = Math.max(i, 0); show(); totals();
       } catch {}
     };
     const calc = async () => {
       if (!st.from || !st.to) return pins(); box.textContent = 'Finding the road, distance and tolls…'; const { from, to } = st;
       try {
         const find = await router; await new Promise(r => setTimeout(r, 30)); if (from !== st.from || to !== st.to || !f.isConnected) return;
-        const all = find.choices(from, to).map(rated), r = all[0]; if (!r) throw new Error('none');
+        const all = ways(find, from, to, rated), r = all[0]; if (!r) throw new Error('none');
         Object.assign(st, { routes: nameRoutes(all), pick: 0, line: r.line, plazas: r.plazas });
         f.km.value = r.km; if (!real) { f.tollCount.value = st.plazas.length; st.tollManual = false; } show(); fill();
       } catch { box.innerHTML = '<span class="neg">Could not work out this road. Type the distance and tolls below.</span>'; }

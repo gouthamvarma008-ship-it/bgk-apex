@@ -281,3 +281,5 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .spots{list-style:none;margin:0 0 12px;padding:0}.spots li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.spots li div{flex:1 1 260px}.spots p{margin:0}.spots .btn,.spots button{border-radius:999px}#spots .panel{margin-bottom:16px}
 .opts button,.opts .mine{border-radius:0}.spots a{color:var(--green);font-weight:600;padding:8px 4px}
 
+.fixroad{margin:-4px 0 14px;color:var(--mute)}.fixroad button{border-radius:999px;color:var(--green);font-weight:600;min-height:40px;padding:6px 16px}
+
