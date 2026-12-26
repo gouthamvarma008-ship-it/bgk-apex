@@ -259,3 +259,9 @@ body:has(.login){background:linear-gradient(150deg,var(--deep),var(--green));min
 .gshare summary{cursor:pointer;color:var(--green);font-weight:600}.gshare .gps{margin-top:14px}
 @media(min-width:1000px){.glive{grid-template-columns:minmax(330px,2fr) 3fr}.gmap{height:100%;min-height:520px}}
 
+/* Choosing between roads on the trip map */
+#map .other,#map .rtag{cursor:pointer}#map .rtag rect{fill:#fff;stroke:#8496a3;stroke-width:1.5}#map .rtag text{font-size:14px;fill:#33423a;stroke:none}#map .rtag.on rect{fill:#1f6fd0;stroke:#fff}#map .rtag.on text{fill:#fff}
+.rpick{display:grid;gap:8px;margin-bottom:16px}.rpick p{margin:0}.rpick button{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;text-align:left;align-items:baseline;padding:10px 16px;border-radius:14px;background:#fff;border:2px solid #cfdcd4;color:var(--ink,#14231b);font-weight:400;min-height:48px}
+.rpick button span{text-align:right}.rpick button small{grid-column:1/-1;color:var(--mute)}.rpick button[aria-pressed=true]{border-color:#1f6fd0;background:#eef5fd}
+@media(min-width:1000px){.route #map{height:480px;position:sticky;top:12px;align-self:start}}
+

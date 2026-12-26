@@ -31,9 +31,9 @@ function makeRouter(d) {
     }
     return best.d < Infinity ? best : null;
   }
-  function route(a, b) {
-    const s = snap(a.lat, a.lon), t = snap(b.lat, b.lon); if (!s || !t) return null;
-    const off = (s.d + t.d) * 1.25, time = (i, f) => E[i][2] * f / SPEED[E[i][3]];
+  function solve(a, b, s, t, pen) { // pen: how much slower each road counts, used to look for a different way
+    if (!s || !t) return null;
+    const off = (s.d + t.d) * 1.25, time = (i, f) => E[i][2] * f / SPEED[E[i][3]] * (pen ? pen[i] : 1), used = [];
     const dist = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), done = new Uint8Array(N), heap = [];
     const push = (v, k) => { let i = heap.length; heap.push([k, v]); while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[i], heap[c]] = [heap[c], heap[i]]; i = c; } } return top; };
@@ -56,7 +56,7 @@ function makeRouter(d) {
       const part = (e, q, node) => { const p = line(e), cut = q.seg, half = node === e[0] ? p.slice(0, cut) : p.slice(cut).reverse(); return half; };
       const partTolls = (e, half, place) => e[4].forEach(pi => { const P = d.plazas[pi], hp = [...half, [place.lat, place.lon]]; let m = Infinity; for (let j = 1; j < hp.length; j++) { const k = Math.cos(P[1] * R), ax = (hp[j - 1][1] - P[2]) * k, ay = hp[j - 1][0] - P[1], dx = (hp[j][1] - hp[j - 1][1]) * k, dy = hp[j][0] - hp[j - 1][0], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0; m = Math.min(m, Math.hypot(ax + t * dx, ay + t * dy) * 111195); } if (m < 700 && !tolls.has(pi)) tolls.set(pi, metres); });
       const h1 = part(se, s, u); partTolls(se, h1, a); metres += se[2] * (u === se[0] ? s.f : 1 - s.f); pts = [[a.lat, a.lon], ...h1.reverse()];
-      for (const [i, v] of path) { const e = E[i], p = line(e); seen(e, metres + e[2] / 2); if (e[1] !== v) p.reverse(); pts.push(...p); metres += e[2]; }
+      for (const [i, v] of path) { const e = E[i], p = line(e); used.push(i); seen(e, metres + e[2] / 2); if (e[1] !== v) p.reverse(); pts.push(...p); metres += e[2]; }
       const h2 = part(te, t, end); partTolls(te, h2, b); pts.push(...h2, [b.lat, b.lon]); metres += te[2] * (end === te[0] ? t.f : 1 - t.f);
     }
     const step = Math.ceil(pts.length / 250);
@@ -64,8 +64,21 @@ function makeRouter(d) {
     let run = 0; const cum = pts.map((p, i) => i ? run += gap(p[0], p[1], pts[i - 1][0], pts[i - 1][1]) : 0);
     const plazas = [...tolls.keys()].map(i => { const P = d.plazas[i]; let m = Infinity, at = 0; pts.forEach((p, j) => { const g = gap(p[0], p[1], P[1], P[2]); if (g < m) { m = g; at = cum[j]; } }); return { name: P[0], lat: P[1], lon: P[2], atKm: Math.round(at / (run || 1) * metres / 1000) }; }).sort((x, y) => x.atKm - y.atKm)
       .filter((p, i, all) => !i || gap(p.lat, p.lon, all[i - 1].lat, all[i - 1].lon) > 1500); // two booths side by side are one stop
-    return { km: Math.round(metres / 1000), plazas, line: pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(p => [+p[1].toFixed(3), +p[0].toFixed(3)]) };
+    return { used, km: Math.round(metres / 1000), plazas, line: pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(p => [+p[1].toFixed(3), +p[0].toFixed(3)]) };
   }
+  const route = (a, b) => { const r = solve(a, b, snap(a.lat, a.lon), snap(b.lat, b.lon)); if (r) delete r.used; return r; };
+  // Up to three clearly different roads, best first: roads already found are made slower, then it looks again.
+  route.choices = (a, b, most = 3) => {
+    const s = snap(a.lat, a.lon), t = snap(b.lat, b.lon), first = solve(a, b, s, t); if (!first) return [];
+    const size = i => E[i][2], sum = l => l.reduce((x, i) => x + size(i), 0), hours = l => l.reduce((x, i) => x + size(i) / SPEED[E[i][3]], 0), out = [first], best = hours(first.used), pen = new Float32Array(E.length).fill(1);
+    let last = first;
+    for (let k = 0; k < 9 && out.length < most && first.used.length; k++) {
+      for (const i of last.used) pen[i] *= 1.35;
+      last = solve(a, b, s, t, pen); if (!last || hours(last.used) > best * 1.45 || last.km > first.km * 1.5) continue;
+      const set = new Set(last.used), len = sum(last.used); if (out.every(o => sum(o.used.filter(i => set.has(i))) < 0.7 * Math.min(len, sum(o.used)))) out.push(last);
+    }
+    return out.map(({ used, ...r }) => r);
+  };
   route.lines = maxClass => E.filter(e => e[3] <= maxClass && e[2] > 1500).map(line); // for drawing the map
   return route;
 }
