@@ -369,7 +369,8 @@ function search(q) { const out = [];
 // Villages with their mandal and district, from the free OpenStreetMap search. Only the typed place is sent out.
 // Where websites are not allowed the built-in town list is used alone.
 // Exact points the owner saved, such as a loading yard. They are for every lorry and come first in the list.
-const savedSpots = q => { const w = q.toLowerCase().split(/[ ,]+/).filter(Boolean); return db.spots.filter(p => w.every(x => (p.name + ' ' + p.text).toLowerCase().includes(x))).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 6).map(p => ({ ...p, saved: true, point: true })); };
+const bySpot = (a, b) => n(b.top) - n(a.top) || a.name.localeCompare(b.name); // top: when the owner chose "Show first"
+const savedSpots = q => { const w = q.toLowerCase().split(/[ ,]+/).filter(Boolean); return db.spots.filter(p => w.every(x => (p.name + ' ' + p.text).toLowerCase().includes(x))).sort(bySpot).slice(0, 6).map(p => ({ ...p, saved: true, point: true })); };
 const spotAt = p => db.spots.find(s => gap(s.lat, s.lon, p.lat, p.lon) < 60);
 const near = (a, b) => Math.hypot(a.lat - b.lat, a.lon - b.lon) < .05;
 const getJson = async url => { const x = await fetch(url, { signal: AbortSignal.timeout(9000) }); if (!x.ok) throw new Error('map'); return x.json(); };
@@ -473,6 +474,7 @@ const actions = {
     const f = form('expense', 'expenses', e, old, `<h2>${old ? 'Edit' : 'Add'} expense</h2><fieldset><label>Type<select id="f-category" name="category">${CATS.filter(c => c !== 'Lorry loan EMI' || c === e.category).map(c => opt(c, c, e.category)).join('')}</select></label>${lorrySel(e.vehicleId, true)}${inp(e, 'amount', 'Amount (₹)', 'number', 'required')}${inp(e, 'date', 'Date', 'date', 'required')}<label id="vu" class="wide">Valid until<input id="f-validUntil" name="validUntil" type="date" value="${esc(e.validUntil)}"></label>${inp(e, 'shop', 'Shop or mechanic')}${inp(e, 'shopPhone', 'Phone', 'tel')}<label class="wide">Details<input id="f-note" name="note" value="${esc(e.note)}" placeholder="Part name, km reading, bill number"></label>${filesHtml('Add bill photo or PDF')}</fieldset>${foot(old)}`, 'expense', o => ({ ...o, validUntil: DOCS.includes(o.category) ? o.validUntil : '' }));
     editing.files = fileField(f, e.files); const t = () => $('#vu', f).hidden = !DOCS.includes(f.category.value); f.category.onchange = t; t(); return f;
   },
+  async topspot(id) { const p = db.spots.find(x => x.id === id); if (p) { await put('spots', { ...p, top: Date.now() }); render(); toast(p.name + ' shows first now'); } },
   async delspot(id) { const p = db.spots.find(x => x.id === id); if (p && await ask('Delete the saved point ' + p.name + '? Your trips do not change.', 'Delete')) { await drop('spots', id); render(); toast('Point deleted'); } },
   gpsmap(name) { gpsPick = name; render(); if (!wide.matches) $('.gmap')?.scrollIntoView({ block: 'center' }); },
   async deltrip(id) {
